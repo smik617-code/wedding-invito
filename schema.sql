@@ -1,0 +1,35 @@
+-- wedding-invito D1 스키마 (참고용: 앱이 첫 요청 때 자동으로 같은 테이블을 만듭니다)
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  content TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS replies (
+  id INTEGER PRIMARY KEY,
+  card TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  message TEXT NOT NULL,
+  guests INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_replies ON replies(card, kind, id);
+
+-- 업로드한 사진·음악. 사진은 한 장당 한 행(600KB 미만).
+CREATE TABLE IF NOT EXISTS media (
+  id TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- 큰 음악 파일만 D1 행 크기 제한(1MB 안쪽)에 맞춰 나눠 저장
+CREATE TABLE IF NOT EXISTS media_parts (
+  media_id TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (media_id, idx)
+);

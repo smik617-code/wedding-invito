@@ -1,0 +1,9 @@
+name = "wedding-invito"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wedding-invito-db"
+# Cloudflare 대시보드에서 만든 D1의 ID로 바꿔도 됩니다. (대시보드 바인딩만 써도 동작합니다)
+database_id = "00000000-0000-0000-0000-000000000000"

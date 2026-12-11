@@ -1,0 +1,104 @@
+export const styleItems=[['template','Template','표지 템플릿'],['color','Color','색과 바탕'],['font','Font','글씨'],['reading','Reading','읽기 편하게'],['mood','Mood','인트로 · 효과'],['sticker','Sticker','스티커'],['music','Music','배경음악']];
+export const finishItems=[['dayGuide','Wedding Day','예식 당일 안내'],['letterLink','Letter Link','개별 편지 링크'],['rsvpTools','RSVP','참석 응답 관리'],['language','Language','영문 청첩장'],['qr','QR Code','QR코드'],['thanks','Thanks','감사장'],['share','Share','링크 공유 미리보기']];
+export const components=[
+ ['cover','Cover','표지'],['invitation','Invitation','인사말'],['parents','Parents','혼주 정보'],
+ ['childhood','Childhood','어린 시절 사진'],['fullPhoto','Photo','사진 한 장'],['couple','Couple','신랑·신부 소개'],
+ ['letter','Letter','부모님의 편지'],['day','Calendar','달력'],['gallery','Gallery','갤러리'],['film','Film','영상'],
+ ['location','Location','예식장 약도'],['info','Information','안내사항'],['account','With Love','계좌'],
+ ['contact','Contact','연락처'],['guests','RSVP','참석 여부'],['guestbook','Guestbook','방명록'],
+ ['interview','Interview','사전 인터뷰'],['timeline','Our Story','연애 타임라인'],['together','Together','함께한 시간'],['wreath','Notice','화환 안내'],
+ ['snaps','Guest Snap','하객 사진'],['ending','Ending','마지막 인사'],['secondPhoto','Photo 2','사진 한 장 2']
+];
+export const groups=[
+ ['꾸미기','템플릿, 색, 글씨를 먼저 골라요',styleItems],
+ ['마무리','감사장, 보내기',finishItems]
+];
+export const sections=[...styleItems,...components,...finishItems];
+export const labels=Object.fromEntries(sections.map(([k,,n])=>[k,n]));
+export const order=components.filter(([k])=>k!=='secondPhoto').map(([k])=>k);
+export const titles={day:'Wedding day',gallery:'Photo book',couple:'Groom & Bride',letter:'Letter of Blessing',location:'Location',info:'Information',account:'With love',contact:'Contact',guests:'RSVP',guestbook:'Guestbook',childhood:'Our Childhood',ending:'Thank you',interview:'Interview',timeline:'Our Story',together:'Together',wreath:'Notice'};
+export const bgPics=[['default','기본'],['meadow','나무 울타리 마당'],['wildflower','들꽃 풀밭']];
+export const templates=['액자','카드 액자','모노 필름','초대장','레이스','세이브 더 데이트','매거진','미드나잇','크림 페이퍼','핀스트라이프','씬 스크롤','챕터 스크롤','에어리'];
+// 새 템플릿은 어울리는 색·글씨를 함께 적용(이후 꾸미기에서 자유롭게 바꿀 수 있음)
+export const templatePresets={7:{palette:22,font:'세리프',bodyFont:'Pretendard',texture:'기본'},8:{palette:20,font:'클래식 세리프',bodyFont:'마루부리',texture:'종이'},9:{palette:7,font:'세리프',bodyFont:'본고딕',texture:'기본'},10:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true,countdown:true,galleryLayout:'모아보기',accountOpen:false},11:{palette:10,font:'세리프',bodyFont:'고운바탕',texture:'기본',reveal:true,countdown:true,galleryLayout:'넘겨보기'},12:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true}};
+export const palettes=[
+ ['레드 카멜','#624141','#fffdf7'],['버터 그린','#657254','#fffce8'],['크림','#94734f','#fff8ec'],['화이트','#45413e','#ffffff'],['세이지','#596c5d','#f4f6ef'],['로즈','#996d71','#fff4f4'],['골든 토프','#887559','#f8f4eb'],['네이비','#2b415c','#f3f5f7'],['블루','#496a88','#f2f8fd'],['토스카나','#ad6c4a','#fff5e9'],['카푸치노','#806352','#f6f0e8'],['벚꽃','#af768d','#fff3f6'],['이브닝 로즈','#8b576b','#f9eef2'],['위스테리아','#75608c','#f4f0fa'],['올리브','#687143','#f6f6ee'],['유칼립투스','#598078','#eef8f1'],['프로즌 레이크','#597781','#f1f7f9'],['잉크','#383b43','#f8f9fb'],['모노','#444444','#f7f7f7'],['종이 와인','#704450','#f9f0e8'],['레터프레스','#6a6659','#f3eedf'],['리넨','#807861','#f5f1e6'],['블랙','#eae6e0','#191919'],['차콜','#ece7e0','#303033'],['에스프레소','#f6e8d5','#392e29'],['벨벳 네이비','#ebe4db','#253043'],['포레스트','#e4ead6','#344638'],['와인','#f3e2dc','#542e37'],['로즈우드','#f3dfdc','#613f42'],['버건디','#f4e6df','#632b3c'],['플럼','#eee4f3','#503950'],['딥 틸','#dcece6','#214b4d']
+];
+export const fonts={'필기체':'Pinyon, cursive','가는 필기체':'"Snell Roundhand", Pinyon, cursive','세리프':'Cormorant, Georgia, serif','클래식 세리프':'Georgia, serif','모던':'system-ui, sans-serif','손글씨':'"Savoye LET", Pinyon, cursive'};
+export const bodyFonts={'명조':'"Noto Serif KR","AppleMyungjo",Georgia,serif','고딕':'system-ui,sans-serif','세리프':'Cormorant,Georgia,serif','Pretendard':'"Pretendard",sans-serif','본고딕':'"Noto Sans KR",sans-serif','나눔명조':'"Nanum Myeongjo",serif','고운바탕':'"Gowun Batang",serif','마루부리':'"MaruBuri",serif','개구체':'Gaegu,"Nanum Pen",cursive'};
+export const tracks=['Serenity','Serenity II','Warm Touch','Warm Touch II','Serene Joy'];
+export const defaultState=()=>({
+ groom:'신랑',bride:'신부',groomEn:'Groom',brideEn:'Bride',subtitle:'',date:'2027-04-17',time:'13:00',venue:'예식장 이름',hall:'층 · 홀 이름',address:'',venuePhone:'',mapEmbed:true,
+ template:0,palette:0,accent:palettes[0][1],paper:palettes[0][2],font:'필기체',bodyFont:'명조',align:'가운데',size:47,bodySize:15,weight:'보통',mood:'없음',sticker:'없음',stickerX:71,stickerY:48,stickerSize:14,stickerMotion:'고정',music:'없음',spacing:'보통',texture:'기본',reveal:false,countdown:false,
+ openingType:'없음',openingTone:'#1c1a19',particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
+ groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
+ interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
+ guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,rsvpSheet:false,rsvpMeal:true,rsvpBus:false,dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
+ order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},gallery:[],galleryLayout:'모아보기',accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
+ ending:'저희의 시작을 함께해 주셔서 감사합니다.',thanks:'바쁘신 중에도 저희의 시작을 함께해 주셔서 진심으로 감사드립니다.\n보내 주신 축하와 마음 잊지 않고, 서로 아끼며 잘 살겠습니다.'
+});
+export function el(tag,attrs={},...children){
+ const n=document.createElement(tag);
+ for(const [k,v] of Object.entries(attrs)){
+  if(v==null||v===false)continue;
+  if(k==='class')n.className=v;
+  else if(k==='style')Object.assign(n.style,v);
+  else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);
+  else if(k==='value')n.value=v;
+  else n.setAttribute(k,v===true?'':v);
+ }
+ for(const c of children.flat(Infinity))if(c!=null&&c!==false)n.append(c);
+ return n;
+}
+export const btn=(txt,action,attrs={})=>el('button',{type:'button',onclick:action,...attrs},txt);
+export function dateLabel(s,long=false){
+ const dt=new Date(s.date+'T'+(s.time||'12:00')+':00');
+ if(Number.isNaN(+dt))return '';
+ if(long)return new Intl.DateTimeFormat(s.lang==='en'?'en-US':'ko-KR',{dateStyle:'full',timeStyle:'short'}).format(dt);
+ const day=['SUN','MON','TUE','WED','THU','FRI','SAT'][dt.getDay()];
+ return s.date.split('-').join('. ' )+' '+day+' '+(dt.getHours()%12||12)+(dt.getMinutes()?':'+String(dt.getMinutes()).padStart(2,'0'):'')+(dt.getHours()<12?'AM':'PM');
+}
+export function normalizeState(data={}){
+ const base=defaultState();
+ const s={...base,...data};
+ const list=Array.isArray(data.order)&&data.order.length?[...data.order]:[...order];
+ const insert=(key,after)=>{
+  if(list.includes(key))return;
+  if(key==='cover'){list.unshift('cover');return;}
+  const i=after?list.indexOf(after):-1;
+  if(i>=0)list.splice(i+1,0,key);else list.push(key);
+ };
+ insert('cover');
+ insert('childhood','parents');
+ insert('guestbook','guests');
+ for(const k of order)if(!list.includes(k))list.push(k);
+ s.order=list;
+ const hidden=Array.isArray(data.hidden)?[...data.hidden]:[...base.hidden];
+ if(!data.order?.includes('childhood')&&!hidden.includes('childhood'))hidden.push('childhood');
+ for(const k of ['interview','timeline','together','wreath'])if(Array.isArray(data.order)&&!data.order.includes(k)&&!hidden.includes(k))hidden.push(k);
+ if(!data.order?.includes('guestbook')&&data.guestbook===false&&!hidden.includes('guestbook'))hidden.push('guestbook');
+ s.hidden=hidden;
+ s.pinned=Array.isArray(data.pinned)?data.pinned.filter(k=>list.includes(k)):['cover'];
+ if(!Array.isArray(data.pinned)&&list.includes('cover')&&!s.pinned.includes('cover'))s.pinned=['cover',...s.pinned];
+ s.guestbook=!s.hidden.includes('guestbook');
+ const ct=data.chapterTitles&&typeof data.chapterTitles==='object'?data.chapterTitles:{};
+ s.chapterTitles=Object.fromEntries(Object.entries(base.chapterTitles).map(([k,v])=>[k,typeof ct[k]==='string'?ct[k].slice(0,40):v]));
+ s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
+ if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
+ else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];
+ return s;
+}
+export function moveUnpinned(orderList,pinned,fromId,beforeId){
+ if(!orderList.includes(fromId)||pinned.includes(fromId))return orderList;
+ const pin=new Set(pinned.filter(k=>orderList.includes(k)));
+ const without=orderList.filter(k=>k!==fromId);
+ let insert=beforeId==null?without.length:without.indexOf(beforeId);
+ if(insert<0)insert=without.length;
+ without.splice(insert,0,fromId);
+ const result=new Array(orderList.length);
+ orderList.forEach((k,i)=>{if(pin.has(k))result[i]=k});
+ const rest=without.filter(k=>!pin.has(k));
+ let u=0;
+ for(let i=0;i<result.length;i++)if(!result[i])result[i]=rest[u++];
+ return result;
+}
