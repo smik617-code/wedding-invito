@@ -1,4 +1,4 @@
-import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks} from './model.js';
+import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX} from './model.js';
 import {imageFile} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
@@ -183,5 +183,24 @@ case 'wreath':{
   add(h('메신저에 보이는 모습'),card,field('shareTitle','제목','text',s.groom+' ♥ '+s.bride+' 결혼합니다'),field('shareText','설명','text',s.venue),choice('shareMode',['표지 사진','다른 사진','사진 없이']),s.shareMode==='다른 사진'?photoSlot('sharePhoto','공유 사진'):el('span'),btn('공유 링크 만들기',act.save));
   box.addEventListener('input',e=>{if(e.target.closest('.field'))setTimeout(()=>{const st=act.state();card.querySelector('b').textContent=st.shareTitle||st.groom+' ♥ '+st.bride+' 결혼합니다';card.querySelector('p').textContent=st.shareText||[st.date,st.venue].filter(Boolean).join(' · ')})});break;}
  }
+
+ function typeBox(){
+  const cur=()=>(act.state().sectionType||{})[id]||{};
+  const set=(k,v)=>{const all={...(act.state().sectionType||{})};if(k==='reset'){delete all[id];return change('sectionType',all,true)}const c={...(all[id]||{})};if(v===''||v==null||v===100)delete c[k];else c[k]=v;if(Object.keys(c).length)all[id]=c;else delete all[id];change('sectionType',all,k==='reset')};
+  const fontSel=(k,groups)=>{const n=el('select',{onchange:e=>change('sectionType',(()=>{const all={...(act.state().sectionType||{})},c={...(all[id]||{})};if(e.target.value)c[k]=e.target.value;else delete c[k];if(Object.keys(c).length)all[id]=c;else delete all[id];return all})(),true)},el('option',{value:''},'전체 설정 따르기'));
+   for(const [label,map] of groups){const g=el('optgroup',{label});for(const name of Object.keys(map))g.append(el('option',{value:name,...(cur()[k]===name?{selected:true}:{})},name));n.append(g)}
+   return n};
+  let resetBtn;
+  const sync=()=>{if(resetBtn)resetBtn.disabled=!Object.keys(cur()).length};
+  const sizeRow=(k,label)=>{const out=el('output',{},cur()[k]?cur()[k]+'%':'전체 설정 따르기');
+   const r=el('input',{type:'range',min:TYPE_MIN,max:TYPE_MAX,step:5,value:cur()[k]||100,oninput:e=>{const v=Number(e.target.value);out.textContent=v===100?'전체 설정 따르기':v+'%';set(k,v);sync()}});
+   return el('label',{class:'field ty-size'},el('span',{class:'ty-label'},label,out),r)};
+  const body=[el('label',{class:'field'},'제목 글꼴',fontSel('tf',[['영문 이름 글꼴',fonts],['본문 글꼴',bodyFonts]])),sizeRow('ts','제목 크기'),
+   el('label',{class:'field'},'본문 글꼴',fontSel('bf',[['본문 글꼴',bodyFonts]])),sizeRow('bs','본문 크기'),
+   el('p',{class:'muted'},'이 섹션만 바뀌어요. 다른 섹션은 \'글씨\'에서 정한 전체 설정을 그대로 따라요.'),
+   resetBtn=btn('전체 설정으로 초기화',()=>set('reset',null),{class:'ty-reset',disabled:!Object.keys(cur()).length})];
+  return el('details',{class:'ty-box',open:Object.keys(cur()).length>0},el('summary',{},'이 섹션 글씨 따로 정하기',Object.keys(cur()).length?el('i',{class:'ty-on'},'설정됨'):''),...body);
+ }
+ if(id==='cover'||(order.includes(id)))add(typeBox());
  return box;
 }

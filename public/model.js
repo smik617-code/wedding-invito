@@ -34,7 +34,7 @@ export const defaultState=()=>({
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
  interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,rsvpSheet:false,rsvpMeal:true,rsvpBus:false,dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
- order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},gallery:[],galleryLayout:'모아보기',accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
+ order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},sectionType:{},gallery:[],galleryLayout:'모아보기',accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
  ending:'저희의 시작을 함께해 주셔서 감사합니다.',thanks:'바쁘신 중에도 저희의 시작을 함께해 주셔서 진심으로 감사드립니다.\n보내 주신 축하와 마음 잊지 않고, 서로 아끼며 잘 살겠습니다.'
 });
 export function el(tag,attrs={},...children){
@@ -57,6 +57,20 @@ export function dateLabel(s,long=false){
  if(long)return new Intl.DateTimeFormat(s.lang==='en'?'en-US':'ko-KR',{dateStyle:'full',timeStyle:'short'}).format(dt);
  const day=['SUN','MON','TUE','WED','THU','FRI','SAT'][dt.getDay()];
  return s.date.split('-').join('. ' )+' '+day+' '+(dt.getHours()%12||12)+(dt.getMinutes()?':'+String(dt.getMinutes()).padStart(2,'0'):'')+(dt.getHours()<12?'AM':'PM');
+}
+export const TYPE_MIN=70,TYPE_MAX=160;
+export const fontCss=name=>fonts[name]||bodyFonts[name]||'';
+export function cleanSectionType(raw){
+ const out={};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+ for(const [id,v] of Object.entries(raw)){
+  if(!/^[A-Za-z]{1,24}$/.test(id)||!v||typeof v!=='object')continue;
+  const c={};
+  for(const k of ['tf','bf'])if(typeof v[k]==='string'&&fontCss(v[k]))c[k]=v[k];
+  for(const k of ['ts','bs']){const n=Math.round(Number(v[k]));if(Number.isFinite(n)&&n!==100)c[k]=Math.max(TYPE_MIN,Math.min(TYPE_MAX,n))}
+  if(Object.keys(c).length)out[id]=c;
+ }
+ return out;
 }
 export function normalizeState(data={}){
  const base=defaultState();
@@ -83,6 +97,7 @@ export function normalizeState(data={}){
  s.guestbook=!s.hidden.includes('guestbook');
  const ct=data.chapterTitles&&typeof data.chapterTitles==='object'?data.chapterTitles:{};
  s.chapterTitles=Object.fromEntries(Object.entries(base.chapterTitles).map(([k,v])=>[k,typeof ct[k]==='string'?ct[k].slice(0,40):v]));
+ s.sectionType=cleanSectionType(data.sectionType);
  s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
  if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
  else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];

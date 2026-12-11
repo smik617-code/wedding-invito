@@ -3,6 +3,7 @@ import {langOf,tr,weekdays} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
 import {dogGarden} from './garden.js';
 import {locationCard} from './location.js';
+import {applySectionType} from './typography.js';
 const svgSpan=(cls,html)=>{const n=el('span',{class:cls,'aria-hidden':'true'});n.innerHTML=html;return n};
 const MUM='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2">'+[0,45,90,135].map(r=>`<ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r} 12 11)"/><ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r+180} 12 11)"/>`).join('')+'<circle cx="12" cy="11" r="1.8"/></g></svg>';
 const mum=()=>{const n=el('span',{class:'mum',role:'img','aria-label':'고인'});n.innerHTML=MUM;return n};
@@ -181,7 +182,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  };
  const thanks=s.thanksAfter&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
  if(thanks&&publicView)root.append(el('section',{class:'block'},el('h2',{},'Thank you'),p(s.thanks)));
- else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n)root.append(n)}}
+ else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n)root.append(applySectionType(n,s.sectionType?.[id]))}}
  placeStickers(root,s,!publicView);
  if(typ===11)root.prepend(el('div',{class:'progress','aria-hidden':'true'}));
  root.append(el('footer',{},'invito'));return root;

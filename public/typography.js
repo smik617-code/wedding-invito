@@ -1,0 +1,27 @@
+// 섹션별 글꼴·글자 크기 덮어쓰기. 값이 없으면 전체 설정(--english, --bodyfont, --type, --bodytype)을 그대로 따릅니다.
+// 저장 형태: sectionType = { [섹션id]: { tf: 제목 글꼴 이름, ts: 제목 크기 %, bf: 본문 글꼴 이름, bs: 본문 크기 % } }
+import {fontCss} from './model.js';
+const TITLE='h2,h2+small,.chapter strong,.en-names,.ss-names';
+const SKIP='svg,script,style,iframe,textarea,input,select,option';
+
+function apply(node,{font,scale}){
+ if(font)node.style.fontFamily=font;
+ if(scale&&scale!==100)node.style.zoom=String(scale/100);
+}
+const ownText=n=>[...n.childNodes].some(c=>c.nodeType===3&&c.nodeValue.trim());
+
+export function applySectionType(root,cfg){
+ if(!root||!cfg)return root;
+ const title={font:fontCss(cfg.tf),scale:cfg.ts},body={font:fontCss(cfg.bf),scale:cfg.bs};
+ const titles=[...root.querySelectorAll(TITLE)];
+ for(const t of titles)apply(t,title);
+ if(!body.font&&!(body.scale&&body.scale!==100))return root;
+ // 본문: 글자를 직접 가진 요소에만 글꼴을 주고, 크기는 가장 바깥 요소에만 한 번 적용해 겹쳐서 커지지 않게 합니다.
+ const zoomed=new Set();
+ for(const n of root.querySelectorAll('*')){
+  if(n.closest(SKIP)||titles.some(t=>t===n||t.contains(n))||!ownText(n))continue;
+  if(body.font)n.style.fontFamily=body.font;
+  if(body.scale&&body.scale!==100){let p=n.parentElement,inside=false;while(p&&p!==root){if(zoomed.has(p)){inside=true;break}p=p.parentElement}if(!inside){n.style.zoom=String(body.scale/100);zoomed.add(n)}}
+ }
+ return root;
+}
