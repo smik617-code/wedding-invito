@@ -1,29 +1,26 @@
 # wedding-invito
 
-모바일 청첩장 편집기 & 공유 웹앱. Cloudflare Pages(정적 파일 + Pages Functions)와 D1(무료 SQLite)로 동작합니다.
+모바일 청첩장 편집기 & 공유 웹앱. Cloudflare Workers(정적 파일 `public/` + Worker `src/`)와 D1(무료 SQLite)로 동작합니다.
 
 - `/` : 청첩장 편집기 (작성 중인 초안은 이 기기 브라우저에 저장)
 - `/?card=<id>` : 하객에게 보내는 공유 청첩장 (카카오톡 등 링크 미리보기 포함)
 - 저장하면 하객용 링크가 생기고, 같은 기기에서 수정 후 다시 저장하면 **같은 링크**에 반영됩니다.
 
-## Cloudflare에 올리기 (3단계)
+## 구조
 
-1. **D1 데이터베이스 만들기**
-   Cloudflare 대시보드 → Storage & Databases → D1 → Create → 이름 `wedding-invito-db`.
-   만들어진 **Database ID**를 복사해 이 저장소 `wrangler.toml`의 `database_id` 값에 넣고 커밋합니다.
-   (테이블은 앱이 첫 요청 때 자동으로 만들어서 SQL을 따로 실행할 필요가 없습니다. 참고용 스키마: `schema.sql`)
-2. **Pages 프로젝트 연결**
-   Workers & Pages → Create → Pages → Connect to Git → `wedding-invito` 저장소 선택.
-   - Production branch: `main`
-   - Framework preset: `None`
-   - Build command: **(비워 두기)**
-   - Build output directory: **`public`**
-3. **D1 바인딩 확인 후 배포**
-   `wrangler.toml`에 있는 바인딩(변수 이름 **`DB`** → `wedding-invito-db`)이 그대로 적용됩니다.
-   배포가 끝나면 `https://wedding-invito.pages.dev` 에서 열립니다.
+- `public/` : 화면(HTML·JS·CSS·글꼴·이미지). Workers Static Assets로 그대로 서비스됩니다.
+- `src/worker.js` : `/`, `/api/*`, `/cover/*`만 처리하고 나머지는 정적 파일로 넘깁니다 (`wrangler.toml`의 `run_worker_first`).
+- `src/api.js`, `src/cover.js`, `src/page.js`, `src/db.js` : API, 미리보기 이미지, 공유 링크 OG 태그, D1 도우미.
+- D1 테이블은 첫 요청 때 자동으로 만들어집니다 (참고용 스키마: `schema.sql`).
 
-> `wrangler.toml`이 있으면 Pages 설정의 기준이 이 파일이 됩니다. 대시보드에서만 바인딩을 관리하고 싶다면
-> `wrangler.toml`을 지우고 Settings → Bindings → D1 database에서 변수 이름 `DB`, 데이터베이스 `wedding-invito-db`를 추가하면 됩니다.
+## 배포
+
+`wrangler.toml`에 Worker 이름(`wedding-invito`), 정적 파일 폴더, D1 바인딩(`DB` → `wedding-invito-db`)이 들어 있습니다.
+
+```bash
+npx wrangler deploy
+# https://wedding-invito.<계정 workers.dev 서브도메인>.workers.dev
+```
 
 ## 사진·음악 저장 방식
 
@@ -47,8 +44,8 @@
 ## 로컬 실행
 
 ```bash
-npx wrangler pages dev
-# http://localhost:8788
+npx wrangler dev
+# http://localhost:8787
 ```
 
 글꼴 라이선스는 `FONTS.md`를 보세요.

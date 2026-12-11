@@ -1,4 +1,4 @@
-// D1 helpers shared by the Pages Functions.
+// D1 helpers shared by the Worker routes.
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, owner TEXT NOT NULL, version INTEGER NOT NULL, content TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS replies (id INTEGER PRIMARY KEY, card TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, message TEXT NOT NULL, guests INTEGER NOT NULL, created INTEGER NOT NULL)',

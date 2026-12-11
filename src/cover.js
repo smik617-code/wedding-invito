@@ -1,8 +1,8 @@
 // Share preview image: /cover/<card>.jpg
-import { database, imageBytes, SECURITY_HEADERS } from '../../lib/db.js';
+import { database, imageBytes, SECURITY_HEADERS } from './db.js';
 
-export async function onRequestGet({ params, env }) {
-  const m = String(params.file).match(/^([A-Za-z0-9_-]{16,40})\.jpg$/);
+export async function handleCover(env, file) {
+  const m = String(file).match(/^([A-Za-z0-9_-]{16,40})\.jpg$/);
   if (!m) return new Response('Not Found', { status: 404 });
   const db = await database(env);
   const row = await db.prepare('SELECT content FROM cards WHERE id=?').bind(m[1]).first();

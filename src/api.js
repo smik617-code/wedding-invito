@@ -1,5 +1,5 @@
 // All /api/* endpoints: invitations, guest replies, media upload/serving and the assistant stub.
-import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, InputError, StoreError, SECURITY_HEADERS } from '../../lib/db.js';
+import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, InputError, StoreError, SECURITY_HEADERS } from './db.js';
 
 const MAX_DOCUMENT = 1_000_000;          // card JSON must stay well under D1's row limit
 const MAX_IMAGE = 600 * 1024;            // one image per row
@@ -55,8 +55,7 @@ function pyInt(v) {
   throw new InputError('int');
 }
 
-export async function onRequest(context) {
-  const { request, env } = context;
+export async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method === 'HEAD' ? 'GET' : request.method;
