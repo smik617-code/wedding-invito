@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS media_parts (
   data TEXT NOT NULL,
   PRIMARY KEY (media_id, idx)
 );
+
+-- 커스텀 URL 경로(slug) 매핑 (기존 cards 테이블은 변경하지 않음)
+CREATE TABLE IF NOT EXISTS card_slugs (
+  slug TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL UNIQUE
+);

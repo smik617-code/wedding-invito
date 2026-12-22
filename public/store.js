@@ -18,6 +18,14 @@ export async function api(path,method='GET',body,owner){
  if(!res.headers.get('content-type')?.includes('json'))throw Error('공유 서버에 연결할 수 없어요.');
  const data=await res.json();if(!res.ok)throw Error(data.error||'요청을 완료할 수 없어요.');return data;
 }
+export async function checkSlugApi(slug,cardId=''){
+ const u=new URL('./api/slugs/check',location.href);
+ u.searchParams.set('slug',slug);
+ if(cardId)u.searchParams.set('card',cardId);
+ const res=await fetch(u,{cache:'no-store'});
+ if(!res.headers.get('content-type')?.includes('json'))throw Error('공유 서버에 연결할 수 없어요.');
+ const data=await res.json();if(!res.ok)throw Error(data.error||'확인할 수 없어요.');return data;
+}
 // 사진 한 장이 D1 한 행(1MB)에 여유 있게 들어가도록: 긴 변 1400px, 목표 250KB, 최대 600KB 미만 JPEG
 const MAX_SIDE=1400,TARGET=250*1024,HARD_LIMIT=600*1024;
 export const mediaSrc=/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/;
@@ -62,6 +70,32 @@ async function uploadOne(dataUrl){
  uploaded.set(dataUrl,out.url);return out.url;
 }
 const inlineMedia=/^data:(image\/(jpeg|png|webp|gif)|audio\/[a-z0-9.+-]+);base64,/i;
+export async function renderShareCover(src,ratio,posX=50,posY=50){
+ const dims={'세로':[600,800],'정사각':[800,800],'가로':[800,600],'2:1':[800,400]}[ratio];
+ if(!src)return '';
+ const customPos=Math.round(Number(posX))!==50||Math.round(Number(posY))!==50;
+ if(!dims&&!customPos)return '';
+ const img=new Image();
+ img.src=src;
+ await img.decode();
+ const sw=img.naturalWidth||img.width,sh=img.naturalHeight||img.height;
+ if(!sw||!sh)return '';
+ const [tw,th]=dims||[800,600];
+ const canvas=document.createElement('canvas');
+ canvas.width=tw;canvas.height=th;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#ffffff';ctx.fillRect(0,0,tw,th);
+ const scale=Math.max(tw/sw,th/sh);
+ const drawW=sw*scale,drawH=sh*scale;
+ const px=Math.max(0,Math.min(100,Number(posX)||0))/100;
+ const py=Math.max(0,Math.min(100,Number(posY)||0))/100;
+ ctx.drawImage(img,(tw-drawW)*px,(th-drawH)*py,drawW,drawH);
+ for(const q of [.86,.78,.7,.6]){
+  const out=canvas.toDataURL('image/jpeg',q);
+  if(bytesOf(out)<HARD_LIMIT)return out;
+ }
+ return canvas.toDataURL('image/jpeg',.52);
+}
 export async function hoistMedia(value){
  if(typeof value==='string')return inlineMedia.test(value)?uploadOne(value):value;
  if(Array.isArray(value)){let changed=false;const out=[];for(const v of value){const n=await hoistMedia(v);changed||=n!==v;out.push(n)}return changed?out:value}

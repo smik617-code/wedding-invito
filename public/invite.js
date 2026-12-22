@@ -1,4 +1,4 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf} from './model.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed} from './model.js';
 import {applyInfoStyle,applySectionType,applyCoverTextStyle} from './typography.js';
 import {langOf,tr} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
@@ -354,15 +354,34 @@ export function invitation(s0,actions,publicView=false,opening=false){
    return el('details',{class:'acct-card',open:s.accountOpen},el('summary',{},x.title||T('계좌 안내')),el('div',{class:'acct-list'},...body));
   })),
   contact:()=>block('contact',...(contactLines.length?contactLines:[p('신랑 · 신부')])),
-  guests:()=>block('guests',typ===10&&p(T('참석 여부를 미리 알려 주시면\n더 정성껏 준비하겠습니다.')),s.rsvp&&btn(T('참석 여부 전하기'),()=>actions.guest('rsvp'),{class:'chip'})),
+  guests:()=>{
+   const closed=publicView&&isRsvpDeadlinePassed(s.rsvpDeadline);
+   const deadlineStr=s.rsvpDeadline?s.rsvpDeadline.replaceAll('-','. '):'';
+   return block('guests',
+    typ===10&&p(T('참석 여부를 미리 알려 주시면\n더 정성껏 준비하겠습니다.')),
+    deadlineStr&&el('p',{class:'rsvp-deadline'+(closed?' closed':'')},closed?`${T('참석 응답이 마감되었어요')} (${deadlineStr})`:`${T('응답 마감')}: ${deadlineStr}`),
+    s.rsvp&&(closed?btn(T('참석 응답이 마감되었어요'),null,{class:'chip rsvp-closed-btn',disabled:true}):btn(T('참석 여부 전하기'),()=>actions.guest('rsvp'),{class:'chip'})));
+  },
   guestbook:()=>{
-   const style={'포스트잇':'postit','버튼식 팝업':'popup','강아지 카드':'dog'}[s.guestbookStyle]||'basic';
+   const style={'카드':'card','리스트':'list-view','슬라이드':'slide','포스트잇':'postit','버튼식 팝업':'popup','강아지 카드':'dog'}[s.guestbookStyle]||'basic';
    if(style==='dog'){const n=block('guestbook',dogGarden(s,{lang,privateMode:!!s.guestbookPrivate,sample:!publicView,notes:publicView?[]:[['지은','두 사람 결혼 정말 축하해! 도우랑 같이 오래오래 행복하게 살아 💐',0],['민호','드디어 결혼이라니! 예식장에서 제일 크게 박수 칠게.',1],['할머니','우리 강아지들 축하한다. 건강하게 서로 아끼며 살거라.',2],['수아','멀리서도 늘 응원할게. 두 사람의 앞날에 꽃길만 가득하길!',3],['민서','우리 오래오래 함께하자. 결혼 정말 축하해 💌',4]].map(([name,message,v])=>({name,message,v})),onOpen:note=>actions.readDog?.(note),onWrite:()=>actions.guest('book')}));n.classList.add('garden');return n}
    const list=style==='popup'?null:el('div',{class:'gb-list gb-'+style,'data-guestbook':style});
+   const samples=[['지은','두 사람 결혼 정말 축하해! 행복하게 살아 💐','04.12'],['민호','드디어! 오래오래 지금처럼 웃으며 지내세요.','04.13'],['할머니','우리 강아지들 축하한다. 건강하게 아끼며 살거라.','04.14']];
    if(list&&s.guestbookPrivate)list.append(el('p',{class:'gb-private'},'🔒 '+T('신랑신부만 볼 수 있는 방명록이에요.')));
-   else if(list&&!publicView&&style==='dog')list.append(...[['지은','두 사람 결혼 정말 축하해! 도우랑 같이 행복하게 살아 💐',0],['민호','드디어 결혼이라니! 예식장에서 크게 박수 칠게.',1],['할머니','우리 강아지들 축하한다. 건강하게 오래오래.',2]].map(([n,m,v])=>dogCard(s,{name:n,message:m,v,sample:true})));
-   else if(list&&!publicView)list.append(...[['지은','두 사람 결혼 정말 축하해! 행복하게 살아 💐'],['민호','드디어! 오래오래 지금처럼 웃으며 지내세요.'],['할머니','우리 강아지들 축하한다']].map(([n,m])=>el('div',{class:'gb-item'},el('p',{},m),el('b',{},n+' · '+T('예시')))));
-   return block('guestbook',!publicView&&p(T('하객은 공유된 청첩장에서 방명록을 남길 수 있어요.')),list,btn(T(publicView?'방명록 남기기':'방명록 미리 보기'),()=>actions.guest('book'),{class:'chip'}));
+   else if(list&&!publicView){
+    list.append(...samples.map(([n,m,d])=>{
+     if(style==='card'||style==='slide')return el('div',{class:'gb-item gb-card-item'},el('p',{},m),el('div',{class:'gb-meta'},el('b',{},n),el('small',{},T('예시')+' · '+d)));
+     if(style==='list-view')return el('div',{class:'gb-item gb-list-item'},el('div',{class:'gb-meta'},el('b',{},n),el('small',{},T('예시')+' · '+d)),el('p',{},m));
+     return el('div',{class:'gb-item'},el('p',{},m),el('b',{},n+' · '+T('예시')));
+    }));
+   }
+   let bodyNode=list;
+   if(style==='slide'&&list&&!s.guestbookPrivate){
+    const prev=btn('‹',()=>{list.scrollBy({left:-Math.max(220,list.clientWidth*.82),behavior:'smooth'})},{class:'gb-slide-nav prev','aria-label':T('이전')});
+    const next=btn('›',()=>{list.scrollBy({left:Math.max(220,list.clientWidth*.82),behavior:'smooth'})},{class:'gb-slide-nav next','aria-label':T('다음')});
+    bodyNode=el('div',{class:'gb-slide-wrap'},prev,list,next);
+   }
+   return block('guestbook',!publicView&&p(T('하객은 공유된 청첩장에서 방명록을 남길 수 있어요.')),bodyNode,btn(T(publicView?'방명록 남기기':'방명록 미리 보기'),()=>actions.guest('book'),{class:'chip'}));
   },
   ending:()=>{const n=block('ending',s.endingPhoto?photo(s.endingPhoto,'사진','endingPhoto'):(s.endingStyle!=='기본'?photo(null,'엔딩 사진'):null),p(s.ending),typ===10&&s.endingStyle==='기본'&&el('p',{class:'ss-sign'},(s.brideFirst?[s.bride,s.groom]:[s.groom,s.bride]).join('  ·  ')));n.classList.add('ending-'+({'스크롤 페이드':'fade','블러 카드':'blur'}[s.endingStyle]||'basic'));if(s.endingStyle==='스크롤 페이드')n.classList.add('rv');return n},
   interview:()=>block('interview',...(s.interview.length?s.interview:[{title:'처음 만난 날, 서로의 첫인상은?',body:'답변을 적어 주세요.'}]).map(x=>el('div',{class:'qa'},el('p',{class:'q'},el('b',{},'Q. '),x.title),x.body?el('p',{class:'a'},el('b',{},'A. '),x.body):(!publicView?el('p',{class:'a qa-empty'},el('b',{},'A. '),'답변을 적어 주세요.'):'')))),

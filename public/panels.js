@@ -1,5 +1,5 @@
-import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState} from './model.js';
-import {imageFileWithMeta} from './store.js';
+import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed} from './model.js';
+import {imageFileWithMeta,checkSlugApi} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
 import {EMOJI_QUICK,cleanEmoji,STICKERS,stickerKeys,stickerImage,selectedSticker,selectSticker} from './stickers.js';
@@ -345,12 +345,32 @@ export function panel(id,s,act){
     const f=e.target.files[0];if(!f)return;act.toast('사진에서 사람을 오리고 있어요.');
     try{const {cutout}=await import('./cutout.js');act.patch({cutout:await cutout(f),sticker:'내 스티커'},true)}catch(err){act.toast(err.message)}
    }})),field('stickerX','가로 위치','range','',{min:0,max:80}),field('stickerY','세로 위치','range','',{min:0,max:80}),field('stickerSize','스티커 크기','range','',{min:5,max:55}),h('움직임'),choice('stickerMotion',['고정','살랑이기','반짝이기']));break;}
- case 'music':
-  add(h('배경음악'),choice('music',['없음',...tracks,...(s.audio?['내 음악']:[])]),el('div',{class:'actions'},btn('재생',act.play),btn('정지',act.stop)),
-   el('label',{class:'upload'},'+ 내 음악 올리기 · 10MB까지',el('input',{type:'file',accept:'audio/*',onchange:e=>{
-    const f=e.target.files[0];if(!f)return;if(f.size>10*1024*1024||!f.type.startsWith('audio/'))return act.toast('10MB 이하의 음악 파일을 선택해 주세요.');
-    const reader=new FileReader();reader.onload=()=>act.patch({audio:reader.result,music:'내 음악'},true);reader.onerror=()=>act.toast('음악 파일을 읽을 수 없어요.');reader.readAsDataURL(f);
-   }})));break;
+ case 'music':{
+  add(
+   h('배경음악'),
+   choice('music',['없음',...tracks,...(s.audio?['내 음악']:[])]),
+   el('div',{class:'actions'},btn('재생',act.play),btn('정지',act.stop)),
+   check('musicAutoplay','청첩장 열릴 때 자동 재생'),
+   el('p',{class:'muted'},'브라우저 정책으로 자동 재생이 막히면, 하객이 화면을 처음 터치·클릭할 때 자동으로 재생돼요.'),
+   h('내 노래 파일 업로드 (MP3 · M4A)'),
+   el('label',{class:'upload'},'+ 내 노래 파일 올리기 (MP3 · M4A · 10MB까지)',el('input',{type:'file',accept:'.mp3,.m4a,audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/m4a,audio/aac,audio/ogg,audio/wav,audio/webm,audio/flac',onchange:e=>{
+    const f=e.target.files[0];if(!f)return;
+    const chk=isSupportedAudioFile(f);
+    if(!chk.ok){e.target.value='';return act.toast(chk.error)}
+    const reader=new FileReader();
+    reader.onload=()=>{
+     const normalized=normalizeAudioDataUrl(reader.result,f.name);
+     act.patch({audio:normalized,audioName:f.name.slice(0,80),music:'내 음악'},true);
+     act.toast('음악 파일을 올렸어요.');
+    };
+    reader.onerror=()=>act.toast('음악 파일을 읽을 수 없어요.');
+    reader.readAsDataURL(f);
+   }})),
+   s.audio&&el('div',{class:'audio-meta'},
+    el('small',{class:'muted'},'등록된 파일: '+(s.audioName||'내 음악')),
+    btn('내 음악 빼기',()=>act.patch({audio:'',audioName:'',music:s.music==='내 음악'?'없음':s.music},true),{class:'mini-reset'})),
+   el('p',{class:'muted'},'MP3, M4A 등 10MB 이하의 음악 파일을 올릴 수 있어요.'));
+  break;}
  case 'fullPhoto':
   add(photoSlot('fullPhoto','사진 한 장 넣기'),photoFitBox('fullPhoto','사진 한 장'),field('photoCaption','사진 위 문구'));
   if(!s.order.includes('secondPhoto'))add(btn('+ 사진 한 장 더 넣기',()=>{const a=[...s.order];const i=a.indexOf('ending');if(i>=0)a.splice(i,0,'secondPhoto');else a.push('secondPhoto');act.patch({order:a},true)}));
@@ -440,7 +460,21 @@ export function panel(id,s,act){
  case 'childhood':
   add(h('신랑'),photoSlot('gChildPhoto','신랑 어린 시절 사진'),photoFitBox('gChildPhoto','신랑 어린 시절 사진'),field('gChildCaption','사진 설명'),h('신부'),photoSlot('bChildPhoto','신부 어린 시절 사진'),photoFitBox('bChildPhoto','신부 어린 시절 사진'),field('bChildCaption','사진 설명'));
   break;
- case 'guestbook':add(h('보여 주는 방식'),choice('guestbookStyle',['기본','포스트잇','강아지 카드','버튼식 팝업']),...(s.guestbookStyle==='강아지 카드'?[el('p',{class:'muted'},'하객이 강아지 카드 3종 중 하나를 골라 메시지를 남겨요. 우리 강아지 사진을 넣으면 그 사진 카드도 고를 수 있어요.'),photoSlot('dogPhoto','우리 강아지 사진'),h('강아지 마당 배경'),bgPick('gardenBg')]:[]),check('guestbookPrivate','신랑신부만 보기 (하객에게는 글이 보이지 않아요)'),el('p',{class:'muted'},'부적절한 표현이 들어간 글은 보내기 전에 걸러져요.'),el('div',{class:'actions'},btn('방명록 작성 미리보기',()=>act.guest('book')),btn('받은 응답 보기',act.responses)));break;
+ case 'guestbook':{
+  let pwShown=false;
+  const pwInput=el('input',{type:'password',maxlength:40,value:s.guestbookPassword||'',placeholder:'방명록 삭제용 비밀번호 (선택)',autocomplete:'new-password',oninput:e=>change('guestbookPassword',e.target.value.trim())});
+  const togglePw=btn('보기',()=>{pwShown=!pwShown;pwInput.type=pwShown?'text':'password';togglePw.textContent=pwShown?'숨기기':'보기'},{class:'mini-reset'});
+  add(
+   h('보여 주는 방식'),
+   choice('guestbookStyle',GUESTBOOK_STYLES),
+   ...(s.guestbookStyle==='강아지 카드'?[el('p',{class:'muted'},'하객이 강아지 카드 중 하나를 골라 메시지를 남겨요. 우리 강아지 사진을 넣으면 그 사진 카드도 고를 수 있어요.'),photoSlot('dogPhoto','우리 강아지 사진'),h('강아지 마당 배경'),bgPick('gardenBg')]:[]),
+   check('guestbookPrivate','신랑신부만 보기 (하객에게는 글이 보이지 않아요)'),
+   h('관리자 비밀번호'),
+   el('label',{class:'field'},'방명록 삭제 비밀번호',el('div',{class:'pw-row'},pwInput,togglePw,s.guestbookPassword&&btn('지우기',()=>change('guestbookPassword','',true),{class:'mini-reset'}))),
+   el('p',{class:'muted'},'설정해 두면 하객용 청첩장에서도 비밀번호를 입력해 원하는 방명록 글을 삭제할 수 있어요. 비밀번호는 하객에게 노출되지 않아요.'),
+   el('p',{class:'muted'},'부적절한 표현이 들어간 글은 보내기 전에 걸러져요.'),
+   el('div',{class:'actions'},btn('방명록 작성 미리보기',()=>act.guest('book')),btn('받은 응답 보기',act.responses)));
+  break;}
  case 'day':{
   const calLang=resolveCalendarLang(s);
   const extraList=Array.isArray(s.extraDays)?s.extraDays:[];
@@ -744,22 +778,187 @@ case 'wreath':{
   break;}
  case 'contact':for(const [i,n] of ['신랑','신랑 아버지','신랑 어머니','신부','신부 아버지','신부 어머니'].entries())add(field('tel'+i,n,'tel','010-0000-0000'));break;
  case 'ending':add(h('스타일'),choice('endingStyle',['기본','스크롤 페이드','블러 카드']),field('ending','마지막 인사','textarea','',{maxlength:150}),photoSlot('endingPhoto','마지막 사진 넣기'),photoFitBox('endingPhoto','마지막 사진'));break;
- case 'guests':add(check('rsvp','참석 여부 받기'),check('rsvpSheet','청첩장을 열면 아래에서 응답 창 띄우기'),check('rsvpMeal','식사 여부 묻기'),check('rsvpBus','대절버스 이용 여부 묻기'),el('div',{class:'actions'},btn('응답 창 미리보기',()=>act.preview('rsvp')),btn('응답 양식 보기',()=>act.guest('rsvp')),btn('받은 응답 보기',act.responses)));break;
- case 'rsvpTools':add(el('p',{class:'muted'},'참석 인원, 식사, 대절버스 응답을 모아 보고 엑셀에서 열 수 있는 CSV로 내려받아요.'),btn('응답 요약 · CSV 내려받기',act.responses,{class:'solid-btn'}));break;
+ case 'guests':{
+  const qs=()=>Array.isArray(act.state().rsvpQuestions)?act.state().rsvpQuestions:[];
+  const curOrder=cleanRsvpOrder(s.rsvpOrder,s.rsvpQuestions);
+  const qById=Object.fromEntries((s.rsvpQuestions||[]).map(q=>[q.id,q]));
+  const metaMap={
+   attend:{label:'참석 여부',on:true,core:true},
+   side:{label:'신랑측 / 신부측',on:true,core:true},
+   guests:{label:s.rsvpCompanionCount?'동행인 수 (본인 제외)':'본인 포함 인원',on:true,core:true},
+   companion:{label:'동행인 성함',on:Boolean(s.rsvpCompanionName)},
+   meal:{label:s.rsvpMealSplit?'식사 여부 · 인원 분리':'식사 여부',on:Boolean(s.rsvpMeal)},
+   shuttle:{label:'셔틀버스',on:Boolean(s.rsvpShuttle)},
+   bus:{label:'전세버스(대절버스)',on:Boolean(s.rsvpBus)},
+   reception:{label:'피로연 참석',on:Boolean(s.rsvpReception)},
+   afterparty:{label:'애프터파티 참석',on:Boolean(s.rsvpAfterparty)}
+  };
+  const orderList=el('div',{class:'rsvp-order-edit'});
+  const moveOrder=(from,to)=>{
+   const next=moveGalleryItem(cleanRsvpOrder(act.state().rsvpOrder,qs()),from,to);
+   change('rsvpOrder',next,true);
+  };
+  curOrder.forEach((key,i)=>{
+   const q=qById[key];
+   const info=metaMap[key]||{label:q?.label?.trim()||'직접 만든 질문',on:Boolean(q?.label?.trim()),custom:true};
+   const card=el('div',{class:'info-card rsvp-order-row'+(info.on?'':' is-off'),'data-i':String(i)});
+   const handle=btn('⋮⋮',null,{class:'drag-handle info-handle','aria-label':info.label+' 순서 바꾸기',title:'끌어서 순서를 바꿔요'});
+   const badge=el('small',{class:'rsvp-badge'+(info.on?' on':'')},info.core?'기본':info.custom?'직접 질문':info.on?'켜짐':'꺼짐');
+   card.append(handle,el('span',{class:'rsvp-order-lbl'},info.label),badge);
+   bindInfoDrag(handle,card,orderList,i,moveOrder);
+   orderList.append(card);
+  });
+  const updQ=(idx,patchObj,refresh=false)=>{
+   const next=qs().map((item,j)=>j===idx?{...item,...patchObj}:item);
+   change('rsvpQuestions',next,refresh);
+  };
+  const addQ=()=>{
+   const cur=qs();if(cur.length>=RSVP_QUESTIONS_MAX)return;
+   let n=cur.length+1;const used=new Set(cur.map(x=>x.id));
+   while(used.has('q_'+n))n++;
+   const id='q_'+n;
+   const nextQs=[...cur,{id,label:'',type:'text',options:[],required:false}];
+   const nextOrd=cleanRsvpOrder([...(act.state().rsvpOrder||[]),id],nextQs);
+   act.patch({rsvpQuestions:nextQs,rsvpOrder:nextOrd},true);
+  };
+  const delQ=idx=>{
+   const cur=qs(),removed=cur[idx];
+   const nextQs=cur.filter((_,j)=>j!==idx);
+   const nextOrd=cleanRsvpOrder((act.state().rsvpOrder||[]).filter(k=>k!==removed?.id),nextQs);
+   act.patch({rsvpQuestions:nextQs,rsvpOrder:nextOrd},true);
+  };
+  const deadlineClosed=Boolean(s.rsvpDeadline)&&isRsvpDeadlinePassed(s.rsvpDeadline);
+  add(
+   check('rsvp','참석 여부 받기'),
+   check('rsvpSheet','접속 시 팝업 띄우기 (청첩장을 열면 아래에서 응답 창 표시)'),
+   h('응답 마감일'),
+   el('div',{class:'fields'},
+    field('rsvpDeadline','마감일 (한국 시간 기준)','date'),
+    s.rsvpDeadline&&btn('마감일 지우기',()=>change('rsvpDeadline','',true),{class:'mini-reset'})),
+   el('p',{class:'muted'},deadlineClosed?'현재 마감일이 지나 하객 화면과 서버에서 응답이 차단되어 있어요.':'마감일 당일까지 응답을 받고, 마감일 다음 날(한국 시간 0시)부터 하객 응답이 자동으로 막혀요.'),
+   h('세부 항목 토글'),
+   check('rsvpCompanionName','동행인 성함 입력 받기'),
+   check('rsvpCompanionCount','동행인 수 별도 입력 (본인 제외)'),
+   check('rsvpMeal','식사 여부 묻기'),
+   s.rsvpMeal&&check('rsvpMealSplit','식사 인원 분리 (어른 / 아이)'),
+   check('rsvpShuttle','셔틀버스 이용 여부 묻기'),
+   check('rsvpBus','전세버스(대절버스) 이용 여부 묻기'),
+   check('rsvpReception','피로연 참석 여부 묻기'),
+   check('rsvpAfterparty','애프터파티 참석 여부 묻기'),
+   h('응답 항목 순서 (끌어서 변경)'),
+   el('p',{class:'muted'},'왼쪽 손잡이(⋮⋮)를 끌어 하객에게 보여 줄 항목 순서를 바꿀 수 있어요.'),
+   orderList,
+   h('직접 만든 질문'),
+   el('p',{class:'muted'},'주관식 또는 선택형 질문을 최대 10개까지 추가할 수 있어요.'),
+   el('div',{},...(s.rsvpQuestions||[]).map((q,i)=>el('div',{class:'note rsvp-q-card'},
+    el('label',{class:'field'},'질문 내용',el('input',{type:'text',maxlength:60,placeholder:'예: 알레르기나 요청 사항이 있나요?',value:q.label||'',oninput:e=>updQ(i,{label:e.target.value})})),
+    el('div',{class:'choices'},
+     btn('주관식',()=>updQ(i,{type:'text'},true),{class:(q.type||'text')==='text'?'active':''}),
+     btn('선택형',()=>updQ(i,{type:'choice',options:q.options?.length?q.options:['예','아니오']},true),{class:q.type==='choice'?'active':''})),
+    q.type==='choice'&&el('label',{class:'field'},'선택지 (줄바꿈 또는 쉼표로 구분)',el('textarea',{rows:3,placeholder:'한식\n양식\n채식',value:(q.options||[]).join('\n'),oninput:e=>{const opts=e.target.value.split(/[\n,]/).map(x=>x.trim().slice(0,30)).filter(Boolean).slice(0,8);updQ(i,{options:opts})}})),
+    el('label',{class:'check'},el('input',{type:'checkbox',checked:Boolean(q.required),onchange:e=>updQ(i,{required:e.target.checked},true)}),'필수 응답'),
+    btn('질문 삭제',()=>delQ(i))))),
+   btn('+ 질문 추가하기',addQ,{disabled:(s.rsvpQuestions||[]).length>=RSVP_QUESTIONS_MAX}),
+   el('div',{class:'actions'},btn('응답 창 미리보기',()=>act.preview('rsvp')),btn('응답 양식 보기',()=>act.guest('rsvp')),btn('받은 응답 보기',act.responses)));
+  break;}
+ case 'rsvpTools':add(el('p',{class:'muted'},'참석 인원, 식사, 셔틀·전세버스, 피로연·애프터파티, 직접 만든 질문 응답을 모아 보고 엑셀에서 열 수 있는 CSV로 내려받아요.'),btn('응답 요약 · CSV 내려받기',act.responses,{class:'solid-btn'}));break;
  case 'dayGuide':add(check('dayAuto','예식 당일(한국 시간)에 청첩장을 열면 먼저 보여 주기'),field('dayParking','주차 안내','textarea','예: 지하 2~4층 2시간 무료'),field('dayTransit','교통 안내','textarea','비워 두면 오시는 길의 교통 안내를 써요'),field('dayNotice','당일 공지','textarea','예: 식사는 2층 연회장'),btn('당일 안내 미리보기',()=>act.preview('day'),{class:'solid-btn'}));break;
  case 'letterLink':{
   let d;try{d=JSON.parse(localStorage.getItem('invito-letter-draft')||'{}')}catch{d={}}
-  const out=el('input',{readonly:true,'aria-label':'편지 링크'});const save=()=>{localStorage.setItem('invito-letter-draft',JSON.stringify(d));const base=act.shareUrl();out.value=base?base+'&letter='+encodeLetter(d):'저장해서 하객 링크를 만들면 편지 링크가 완성돼요'};
+  const out=el('input',{readonly:true,'aria-label':'편지 링크'});const save=()=>{localStorage.setItem('invito-letter-draft',JSON.stringify(d));const base=act.shareUrl();out.value=base?base+(base.includes('?')?'&':'?')+'letter='+encodeLetter(d):'저장해서 하객 링크를 만들면 편지 링크가 완성돼요'};
   const inp=(k,label,area)=>el('label',{class:'field'},label,el(area?'textarea':'input',{value:d[k]||'',maxlength:area?1000:40,oninput:e=>{d[k]=e.target.value;save()}}));
   add(el('p',{class:'muted'},'받는 사람만을 위한 편지를 쓰면, 그 링크로 연 하객에게 편지가 먼저 보이고 청첩장으로 이어져요. 편지는 링크 안에만 담기고 서버에는 저장되지 않아요.'),inp('to','받는 사람'),inp('body','편지 내용',true),inp('from','보내는 사람 (비우면 두 사람 이름)'),out,el('div',{class:'actions'},btn('편지 미리보기',()=>{save();act.preview('letter')}),btn('링크 복사',()=>out.value.startsWith('http')?act.copy(out.value):act.toast(out.value))));save();break;}
- case 'language':{const u=act.shareUrl();add(choice('lang',['ko','en']),el('p',{class:'muted'},'en으로 바꾸면 제목·날짜·달력·버튼 같은 기본 문구가 영어로 바뀌어요. 이름과 직접 쓴 글은 그대로예요.'),u?el('div',{class:'fields'},el('label',{class:'field'},'영문 링크',el('input',{readonly:true,value:u+'&lang=en'}))):el('p',{class:'muted'},'저장 후에는 링크 끝에 &lang=en을 붙이면 영문으로 열려요.'));break;}
- case 'qr':{const u=act.shareUrl()||new URL('./',location.href).href;const c=qrCanvas(u,8);c.className='qr-preview';add(el('p',{class:'muted'},act.shareUrl()?'하객용 링크 QR이에요. 종이 청첩장에 넣어 보세요.':'아직 저장 전이라 편집기 주소로 만들었어요. 저장하면 하객용 링크 QR로 바뀌어요.'),c,el('small',{class:'muted'},u),btn('PNG로 내려받기',()=>download(qrCanvas(u,16).toDataURL('image/png'),'invito-qr.png'),{class:'solid-btn'}));break;}
+ case 'language':{const u=act.shareUrl();const enUrl=u?u+(u.includes('?')?'&':'?')+'lang=en':'';add(choice('lang',['ko','en']),el('p',{class:'muted'},'en으로 바꾸면 제목·날짜·달력·버튼 같은 기본 문구가 영어로 바뀌어요. 이름과 직접 쓴 글은 그대로예요.'),enUrl?el('div',{class:'fields'},el('label',{class:'field'},'영문 링크',el('input',{readonly:true,value:enUrl}))):el('p',{class:'muted'},'저장 후에는 링크 끝에 lang=en을 붙이면 영문으로 열려요.'));break;}
+ case 'qr':{
+  const u=act.shareUrl()||new URL('./',location.href).href;
+  const c=qrCanvas(u,8);c.className='qr-preview';
+  const fname='invito-qr-'+(act.shareSlug?.()||act.shareId?.()||'card')+'.png';
+  add(el('p',{class:'muted'},act.shareUrl()?'하객용 링크 QR이에요. 종이 청첩장에 넣어 보세요.':'아직 저장 전이라 편집기 주소로 만들었어요. 저장하면 하객용 링크 QR로 바뀌어요.'),c,el('small',{class:'muted'},u),btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(u,16).toDataURL('image/png'),fname),{class:'solid-btn'}));
+  break;}
  case 'thanks':add(check('thanksAfter','예식 다음 날 감사장으로 바꾸기'),field('thanks','감사 인사','textarea','',{maxlength:200}));break;
  case 'share':{
   const img=s.shareMode==='사진 없이'?'':(s.shareMode==='다른 사진'?s.sharePhoto:s.coverPhoto);
-  const card=el('div',{class:'og-card'},img?el('img',{src:img,alt:''}):el('div',{class:'og-noimg'},'사진 없음'),el('div',{},el('b',{},s.shareTitle||s.groom+' ♥ '+s.bride+' 결혼합니다'),el('p',{},s.shareText||[s.date,s.venue].filter(Boolean).join(' · ')),el('small',{},location.host)));
-  add(h('메신저에 보이는 모습'),card,field('shareTitle','제목','text',s.groom+' ♥ '+s.bride+' 결혼합니다'),field('shareText','설명','text',s.venue),choice('shareMode',['표지 사진','다른 사진','사진 없이']),s.shareMode==='다른 사진'?photoSlot('sharePhoto','공유 사진'):el('span'),btn('공유 링크 만들기',act.save));
-  box.addEventListener('input',e=>{if(e.target.closest('.field'))setTimeout(()=>{const st=act.state();card.querySelector('b').textContent=st.shareTitle||st.groom+' ♥ '+st.bride+' 결혼합니다';card.querySelector('p').textContent=st.shareText||[st.date,st.venue].filter(Boolean).join(' · ')})});break;}
+  const ratio=SHARE_RATIOS.includes(s.shareRatio)?s.shareRatio:'기본';
+  const ratioCls={'기본':'r-default','세로':'r-portrait','정사각':'r-square','가로':'r-landscape','2:1':'r-wide'}[ratio]||'r-default';
+  const posX=Number.isFinite(Number(s.sharePosX))?Math.max(0,Math.min(100,Math.round(Number(s.sharePosX)))):50;
+  const posY=Number.isFinite(Number(s.sharePosY))?Math.max(0,Math.min(100,Math.round(Number(s.sharePosY)))):50;
+  const ogImg=img?el('img',{src:img,alt:'',draggable:false,style:{objectPosition:posX+'% '+posY+'%'}}):null;
+  const ogFrame=el('div',{class:'og-img-wrap '+ratioCls},ogImg||el('div',{class:'og-noimg'},'사진 없음'));
+  const card=el('div',{class:'og-card'+(ratio!=='기본'?' og-stacked':'')},ogFrame,el('div',{class:'og-meta'},el('b',{},s.shareTitle||s.groom+' ♥ '+s.bride+' 결혼합니다'),el('p',{},s.shareText||[s.date,s.venue].filter(Boolean).join(' · ')),el('small',{},location.host+(s.shareSlug?'/'+s.shareSlug:''))));
+  let xRange,yRange,xOut,yOut,posReset;
+  const updatePos=(nx,ny)=>{
+   const cx=Math.max(0,Math.min(100,Math.round(nx))),cy=Math.max(0,Math.min(100,Math.round(ny)));
+   if(ogImg)ogImg.style.objectPosition=cx+'% '+cy+'%';
+   if(xRange)xRange.value=String(cx);if(xOut)xOut.textContent=cx+'%';
+   if(yRange)yRange.value=String(cy);if(yOut)yOut.textContent=cy+'%';
+   if(posReset)posReset.disabled=cx===50&&cy===50;
+   act.patch({sharePosX:cx,sharePosY:cy});
+  };
+  if(ogImg&&ratio!=='기본'){
+   ogFrame.classList.add('draggable-crop');
+   const pick=ev=>{
+    const r=ogFrame.getBoundingClientRect();
+    updatePos(((ev.clientX-r.left)/r.width)*100,((ev.clientY-r.top)/r.height)*100);
+   };
+   ogFrame.addEventListener('pointerdown',e=>{
+    e.preventDefault();ogFrame.setPointerCapture(e.pointerId);pick(e);
+    const mv=ev=>pick(ev);
+    const up=ev=>{ogFrame.removeEventListener('pointermove',mv);ogFrame.removeEventListener('pointerup',up);ogFrame.removeEventListener('pointercancel',up);try{ogFrame.releasePointerCapture(ev.pointerId)}catch{}};
+    ogFrame.addEventListener('pointermove',mv);ogFrame.addEventListener('pointerup',up);ogFrame.addEventListener('pointercancel',up);
+   });
+  }
+  const posControls=img?el('div',{class:'share-pos-box'},
+   el('p',{class:'muted'},ratio==='기본'?'비율을 고르면 카톡·메신저 공유 이미지의 비율과 초점 위치를 맞출 수 있어요.':'미리보기 사진을 드래그하거나 슬라이더로 공유 이미지 위치를 맞춰 주세요.'),
+   el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'가로 위치',xOut=el('output',{},posX+'%')),xRange=el('input',{type:'range',min:0,max:100,step:1,value:posX,'aria-label':'공유 이미지 가로 위치',oninput:e=>updatePos(Number(e.target.value),act.state().sharePosY??50)})),
+   el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'세로 위치',yOut=el('output',{},posY+'%')),yRange=el('input',{type:'range',min:0,max:100,step:1,value:posY,'aria-label':'공유 이미지 세로 위치',oninput:e=>updatePos(act.state().sharePosX??50,Number(e.target.value))})),
+   posReset=btn('이미지 위치 초기화',()=>act.patch({sharePosX:50,sharePosY:50},true),{class:'ch-reset',disabled:posX===50&&posY===50})
+  ):null;
+  const slugStatus=el('small',{class:'slug-status muted'},'');
+  const slugPreview=el('small',{class:'muted slug-preview'},s.shareSlug?`${location.origin}/${s.shareSlug}  ·  ${location.origin}/?card=${s.shareSlug}`:'비워 두면 기본 고유 링크가 사용돼요.');
+  const slugInput=el('input',{type:'text',maxlength:40,value:s.shareSlug||'',placeholder:'예: minsu-jiyoung','aria-label':'커스텀 URL 경로',oninput:e=>{
+   const raw=e.target.value.trim().toLowerCase();
+   const chk=validateSlug(raw);
+   slugStatus.className='slug-status '+(raw?(chk.valid?'muted':'err'):'muted');
+   slugStatus.textContent=raw?(chk.valid?'중복 확인을 눌러 사용 가능 여부를 확인하세요.':chk.error):'';
+   slugPreview.textContent=chk.valid&&chk.slug?`${location.origin}/${chk.slug}  ·  ${location.origin}/?card=${chk.slug}`:'비워 두면 기본 고유 링크가 사용돼요.';
+   card.querySelector('.og-meta small').textContent=location.host+(chk.valid&&chk.slug?'/'+chk.slug:'');
+   change('shareSlug',raw);
+  }});
+  const checkBtn=btn('중복 확인',async()=>{
+   const raw=slugInput.value.trim().toLowerCase();
+   const chk=validateSlug(raw);
+   if(!raw){slugStatus.className='slug-status muted';slugStatus.textContent='경로를 비우면 기본 고유 링크로 공유돼요.';return}
+   if(!chk.valid){slugStatus.className='slug-status err';slugStatus.textContent=chk.error;return}
+   checkBtn.disabled=true;slugStatus.className='slug-status muted';slugStatus.textContent='확인 중…';
+   try{
+    const res=await checkSlugApi(chk.slug,act.shareId?.()||'');
+    slugStatus.className='slug-status '+(res.available?'ok':'err');
+    slugStatus.textContent=res.available?'사용할 수 있는 URL 경로예요. 저장하면 바로 적용돼요.':(res.error||'이미 사용 중인 URL 경로예요.');
+   }catch(err){slugStatus.className='slug-status err';slugStatus.textContent=err.message}
+   finally{checkBtn.disabled=false}
+  });
+  const qrUrl=act.shareUrl()||new URL('./',location.href).href;
+  const qrFname='invito-qr-'+(act.shareSlug?.()||act.shareId?.()||'card')+'.png';
+  add(
+   h('메신저에 보이는 모습'),
+   card,
+   field('shareTitle','제목','text',s.groom+' ♥ '+s.bride+' 결혼합니다'),
+   field('shareText','설명','text',s.venue),
+   choice('shareMode',['표지 사진','다른 사진','사진 없이']),
+   s.shareMode==='다른 사진'?photoSlot('sharePhoto','공유 사진'):null,
+   s.shareMode!=='사진 없이'&&h('공유 이미지 비율'),
+   s.shareMode!=='사진 없이'&&el('div',{class:'choices'},...SHARE_RATIOS.map(r=>btn(SHARE_RATIO_META[r].label,()=>change('shareRatio',r,true),{class:ratio===r?'active':''}))),
+   posControls,
+   h('커스텀 URL 경로'),
+   el('label',{class:'field'},'원하는 주소 이름 (영문 · 숫자 · 하이픈)',el('div',{class:'slug-row'},slugInput,checkBtn)),
+   slugStatus,
+   slugPreview,
+   el('p',{class:'muted'},'저장하면 /<경로> 와 /?card=<경로> 로 모두 열리고, 기존 고유 링크도 계속 동작해요.'),
+   el('div',{class:'actions'},
+    btn('공유 링크 만들기',act.save,{class:'solid-btn'}),
+    btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(qrUrl,16).toDataURL('image/png'),qrFname))));
+  box.addEventListener('input',e=>{if(e.target.closest('.field'))setTimeout(()=>{const st=act.state();card.querySelector('.og-meta b').textContent=st.shareTitle||st.groom+' ♥ '+st.bride+' 결혼합니다';card.querySelector('.og-meta p').textContent=st.shareText||[st.date,st.venue].filter(Boolean).join(' · ')})});
+  break;}
  }
 
  function typeBox(){

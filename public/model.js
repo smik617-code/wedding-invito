@@ -35,7 +35,11 @@ export const defaultState=()=>({
  coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
  interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
- guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,rsvpSheet:false,rsvpMeal:true,rsvpBus:false,dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
+ guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,guestbookPassword:'',guestbookHasAdmin:false,
+ rsvpSheet:false,rsvpMeal:true,rsvpBus:false,rsvpDeadline:'',rsvpCompanionName:false,rsvpCompanionCount:false,rsvpMealSplit:false,rsvpShuttle:false,rsvpReception:false,rsvpAfterparty:false,rsvpQuestions:[],rsvpOrder:['attend','side','guests','companion','meal','shuttle','bus','reception','afterparty'],
+ musicAutoplay:false,audioName:'',
+ shareSlug:'',shareRatio:'기본',sharePosX:50,sharePosY:50,shareRendered:'',
+ dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
  order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},sectionType:{},coverType:{},photoFit:{},infoStyle:{},gallery:[],galleryLayout:'모아보기',galleryLightbox:true,galleryProtect:false,galleryFit:{},
  invitationStyle:'기본',invitationAlign:'가운데',parentsLayout:'기본',nameColors:{},
  multiDay:false,extraDays:[],hideTime:false,mapOffsetX:0,mapOffsetY:0,calendarStyle:'기본형',calendarLang:'',
@@ -198,6 +202,25 @@ export function normalizeState(data={}){
  s.galleryLightbox=data.galleryLightbox!==false;
  s.galleryProtect=Boolean(data.galleryProtect);
  s.galleryFit=cleanGalleryFit(data.galleryFit,Array.isArray(s.gallery)?s.gallery.length:undefined);
+ s.guestbookStyle=GUESTBOOK_STYLES.includes(data.guestbookStyle)?data.guestbookStyle:'기본';
+ s.guestbookPassword=typeof data.guestbookPassword==='string'?data.guestbookPassword.trim().slice(0,40):'';
+ s.guestbookHasAdmin=Boolean(data.guestbookHasAdmin);
+ s.rsvpDeadline=cleanDateYmd(data.rsvpDeadline);
+ s.rsvpCompanionName=Boolean(data.rsvpCompanionName);
+ s.rsvpCompanionCount=Boolean(data.rsvpCompanionCount);
+ s.rsvpMealSplit=Boolean(data.rsvpMealSplit);
+ s.rsvpShuttle=Boolean(data.rsvpShuttle);
+ s.rsvpReception=Boolean(data.rsvpReception);
+ s.rsvpAfterparty=Boolean(data.rsvpAfterparty);
+ s.rsvpQuestions=cleanRsvpQuestions(data.rsvpQuestions);
+ s.rsvpOrder=cleanRsvpOrder(data.rsvpOrder,s.rsvpQuestions);
+ s.musicAutoplay=Boolean(data.musicAutoplay);
+ s.audioName=typeof data.audioName==='string'?data.audioName.trim().slice(0,80):'';
+ s.shareSlug=cleanSlug(data.shareSlug);
+ s.shareRatio=SHARE_RATIOS.includes(data.shareRatio)?data.shareRatio:'기본';
+ s.sharePosX=clampInt(data.sharePosX,0,100,50);
+ s.sharePosY=clampInt(data.sharePosY,0,100,50);
+ s.shareRendered=typeof data.shareRendered==='string'?data.shareRendered:'';
  s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
  if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
  else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];
@@ -599,4 +622,173 @@ export function moveUnpinned(orderList,pinned,fromId,beforeId){
  let u=0;
  for(let i=0;i<result.length;i++)if(!result[i])result[i]=rest[u++];
  return result;
+}
+// ── 묶음 3: RSVP · 방명록 · BGM · 공유 ──
+export const RSVP_BUILTIN_ITEMS=['attend','side','guests','companion','meal','shuttle','bus','reception','afterparty'];
+export const RSVP_QUESTION_TYPES=['text','choice'];
+export const RSVP_QUESTIONS_MAX=10;
+export const RSVP_OPTIONS_MAX=8;
+export const GUESTBOOK_STYLES=['기본','카드','리스트','슬라이드','포스트잇','강아지 카드','버튼식 팝업'];
+export const SHARE_RATIOS=['기본','세로','정사각','가로','2:1'];
+export const SHARE_RATIO_META={
+ '기본':{w:0,h:0,aspect:null,label:'기본 (원본)'},
+ '세로':{w:600,h:800,aspect:3/4,label:'세로 (3:4)'},
+ '정사각':{w:800,h:800,aspect:1,label:'정사각 (1:1)'},
+ '가로':{w:800,h:600,aspect:4/3,label:'가로 (4:3)'},
+ '2:1':{w:800,h:400,aspect:2,label:'와이드 (2:1)'}
+};
+export const AUDIO_MAX_BYTES=10*1024*1024;
+export const RESERVED_SLUGS=new Set([
+ 'api','cover','assets','fonts','vendor','index','app','style','model','invite','panels',
+ 'extras','garden','music','store','motion','i18n','location','stickers','samples','assistant',
+ 'cutout','typography','favicon','robots','sitemap','admin','edit','new','login','logout','slugs'
+]);
+export function cleanDateYmd(raw){
+ const s=String(raw??'').trim();
+ const m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return '';
+ const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+ const dt=new Date(Date.UTC(y,mo-1,d));
+ if(Number.isNaN(+dt)||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return '';
+ return s;
+}
+export function todayKstYmd(now=Date.now()){
+ return new Date(now).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+}
+export function isRsvpDeadlinePassed(deadline,today=todayKstYmd()){
+ const d=cleanDateYmd(deadline);
+ if(!d)return false;
+ const t=cleanDateYmd(today);
+ if(!t)return false;
+ return t>d;
+}
+export function cleanRsvpQuestions(raw){
+ if(!Array.isArray(raw))return [];
+ const out=[],seen=new Set();
+ for(const item of raw){
+  if(!item||typeof item!=='object'||Array.isArray(item))continue;
+  let id=typeof item.id==='string'?item.id.trim():'';
+  if(!/^q_[a-z0-9_-]{1,20}$/.test(id)){
+   let n=out.length+1;
+   while(seen.has('q_'+n))n++;
+   id='q_'+n;
+  }
+  if(seen.has(id))continue;
+  seen.add(id);
+  const label=typeof item.label==='string'?item.label.replace(/[\r\n]+/g,' ').trim().slice(0,60):'';
+  const type=RSVP_QUESTION_TYPES.includes(item.type)?item.type:'text';
+  const rawOpts=Array.isArray(item.options)?item.options:typeof item.options==='string'?item.options.split(/[\n,]/):[];
+  const options=[];
+  for(const o of rawOpts){
+   const txt=String(o??'').replace(/[\r\n]+/g,' ').trim().slice(0,30);
+   if(txt&&!options.includes(txt))options.push(txt);
+   if(options.length>=RSVP_OPTIONS_MAX)break;
+  }
+  out.push({id,label,type,options,required:Boolean(item.required)});
+  if(out.length>=RSVP_QUESTIONS_MAX)break;
+ }
+ return out;
+}
+export function cleanRsvpOrder(raw,questions=[]){
+ const qIds=(Array.isArray(questions)?questions:[]).map(q=>q.id).filter(Boolean);
+ const valid=new Set([...RSVP_BUILTIN_ITEMS,...qIds]);
+ const out=[];
+ if(Array.isArray(raw)){
+  for(const k of raw){
+   if(typeof k==='string'&&valid.has(k)&&!out.includes(k))out.push(k);
+  }
+ }
+ for(const k of RSVP_BUILTIN_ITEMS)if(!out.includes(k))out.push(k);
+ for(const k of qIds)if(!out.includes(k))out.push(k);
+ return out;
+}
+const cleanRsvpPart=v=>String(v??'').replace(/\s*·\s*/g,' / ').replace(/[\r\n]+/g,' ').trim();
+export function formatRsvpMessage(p={}){
+ const no=Boolean(p.noAttend);
+ const base=[
+  cleanRsvpPart(p.attend),
+  cleanRsvpPart(p.side),
+  no?'':cleanRsvpPart(p.meal),
+  no?'':cleanRsvpPart(p.bus)
+ ];
+ const extras=[];
+ if(!no){
+  if(p.companionCount!=null&&p.companionCount!==''&&Number.isFinite(Number(p.companionCount))){
+   const c=Math.max(0,Math.min(19,Math.trunc(Number(p.companionCount))));
+   extras.push(`동행인 ${c}명`);
+  }
+  const cName=cleanRsvpPart(p.companionName);
+  if(cName)extras.push(`동행인 성함: ${cName}`);
+  if(p.mealSplit&&(p.mealAdults!=null||p.mealKids!=null)){
+   const a=Math.max(0,Math.min(20,Math.trunc(Number(p.mealAdults)||0)));
+   const k=Math.max(0,Math.min(20,Math.trunc(Number(p.mealKids)||0)));
+   extras.push(`식사 인원: 어른 ${a}명 / 아이 ${k}명`);
+  }
+  const sh=cleanRsvpPart(p.shuttle);if(sh)extras.push(sh);
+  const rc=cleanRsvpPart(p.reception);if(rc)extras.push(rc);
+  const ap=cleanRsvpPart(p.afterparty);if(ap)extras.push(ap);
+ }
+ if(Array.isArray(p.customAnswers)){
+  for(const item of p.customAnswers){
+   if(!item||typeof item!=='object')continue;
+   const lbl=cleanRsvpPart(item.label),ans=cleanRsvpPart(item.answer);
+   if(lbl&&ans)extras.push(`${lbl}: ${ans}`);
+  }
+ }
+ return [...base,...extras].join(' · ');
+}
+export function parseRsvpMessage(msg){
+ const parts=String(msg??'').split(' · ');
+ const [attend='',side='',meal='',bus='',...rest]=parts;
+ const extras=rest.map(x=>x.trim()).filter(Boolean);
+ let companionCount=null,companionName='',mealSplit='',shuttle='',reception='',afterparty='';
+ const custom=[];
+ for(const item of extras){
+  let m;
+  if((m=item.match(/^동행인\s+(\d+)명$/))){companionCount=Number(m[1]);continue}
+  if((m=item.match(/^동행인 성함:\s*(.+)$/))){companionName=m[1].trim();continue}
+  if((m=item.match(/^식사 인원:\s*(.+)$/))){mealSplit=m[1].trim();continue}
+  if(/^(셔틀|Shuttle)\s*[OX]/i.test(item)){shuttle=item;continue}
+  if(/^(피로연|Reception)\s*[OX]/i.test(item)){reception=item;continue}
+  if(/^(애프터파티|Afterparty)\s*[OX]/i.test(item)){afterparty=item;continue}
+  custom.push(item);
+ }
+ return {attend,side,meal,bus,extras,extraText:extras.join(' · '),companionCount,companionName,mealSplit,shuttle,reception,afterparty,custom};
+}
+export function validateSlug(raw){
+ const slug=String(raw??'').trim().toLowerCase();
+ if(!slug)return {valid:true,slug:'',error:''};
+ if(slug.length<2||slug.length>40)return {valid:false,slug,error:'URL 경로는 2~40자로 입력해 주세요.'};
+ if(!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/.test(slug))return {valid:false,slug,error:'영문 소문자, 숫자, 하이픈(-)만 사용할 수 있고 처음과 끝은 영문 또는 숫자여야 해요.'};
+ if(RESERVED_SLUGS.has(slug))return {valid:false,slug,error:'예약된 경로라 사용할 수 없어요. 다른 이름을 입력해 주세요.'};
+ return {valid:true,slug,error:''};
+}
+export function cleanSlug(raw){
+ const res=validateSlug(raw);
+ return res.valid?res.slug:'';
+}
+export function shareCoverDimensions(ratio){
+ return SHARE_RATIO_META[ratio]||SHARE_RATIO_META['기본'];
+}
+const AUDIO_MIME_RE=/^audio\/(mpeg|mp3|mp4|x-m4a|m4a|aac|ogg|wav|x-wav|wave|webm|flac)$/i;
+const AUDIO_EXT_RE=/\.(mp3|m4a|aac|ogg|wav|webm|flac)$/i;
+export function isSupportedAudioFile(file){
+ if(!file||typeof file!=='object')return {ok:false,error:'음악 파일을 선택해 주세요.'};
+ if(Number(file.size)>AUDIO_MAX_BYTES||Number(file.size)<=0)return {ok:false,error:'10MB 이하의 MP3·M4A 음악 파일을 선택해 주세요.'};
+ const mime=String(file.type||'').toLowerCase();
+ const name=String(file.name||'');
+ const okMime=AUDIO_MIME_RE.test(mime);
+ const okExt=AUDIO_EXT_RE.test(name);
+ if(!okMime&&!okExt)return {ok:false,error:'MP3 또는 M4A 형식의 음악 파일을 선택해 주세요.'};
+ return {ok:true,error:''};
+}
+export function normalizeAudioDataUrl(dataUrl,fileName=''){
+ const raw=String(dataUrl||'');
+ const m=raw.match(/^data:([^;]*);base64,(.*)$/i);
+ if(!m)return raw;
+ const mime=m[1].toLowerCase();
+ if(AUDIO_MIME_RE.test(mime))return raw;
+ const ext=(String(fileName||'').toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
+ const mapped={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',wav:'audio/wav',webm:'audio/webm',flac:'audio/flac'}[ext];
+ return mapped?`data:${mapped};base64,${m[2]}`:raw;
 }

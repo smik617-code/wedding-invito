@@ -1,5 +1,5 @@
 // All /api/* endpoints: invitations, guest replies, media upload/serving and the assistant stub.
-import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, InputError, StoreError, SECURITY_HEADERS } from './db.js';
+import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, resolveCard, validateSlug, isRsvpDeadlinePassed, InputError, StoreError, SECURITY_HEADERS } from './db.js';
 
 const MAX_DOCUMENT = 1_000_000;          // card JSON must stay well under D1's row limit
 const MAX_IMAGE = 600 * 1024;            // one image per row
@@ -23,12 +23,17 @@ const GUEST_FIELDS = {
 
 const list = v => (Array.isArray(v) ? v : []);
 
-function guestView(data) {
+export function guestView(data) {
   for (const group of new Set(list(data.hidden))) for (const key of GUEST_FIELDS[group] || []) delete data[key];
   if (data.music !== '내 음악') delete data.audio;
   if (data.sticker !== '내 스티커') delete data.cutout;
   if (data.guestbookStyle !== '강아지 카드') delete data.dogPhoto;
+  const hasAdminPw = Boolean(typeof data.guestbookPassword === 'string' && data.guestbookPassword.trim());
+  delete data.guestbookPassword;
+  if (hasAdminPw) data.guestbookHasAdmin = true;
+  else delete data.guestbookHasAdmin;
   delete data.sharePhoto;
+  delete data.shareRendered;
   return data;
 }
 
@@ -42,6 +47,16 @@ async function readJson(request, limit) {
   const text = await request.text();
   const size = new TextEncoder().encode(text).length;
   if (!(size > 0 && size <= limit)) throw new InputError('size');
+  const body = JSON.parse(text);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InputError('shape');
+  return body;
+}
+
+async function readOptionalJson(request, limit) {
+  const text = await request.text();
+  if (!text.trim()) return {};
+  const size = new TextEncoder().encode(text).length;
+  if (size > limit) throw new InputError('size');
   const body = JSON.parse(text);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InputError('shape');
   return body;
@@ -62,6 +77,10 @@ export async function handleApi(request, env) {
   const method = request.method === 'HEAD' ? 'GET' : request.method;
   try {
     if (path === '/api/assist') return assist(request);
+    if (path === '/api/slugs/check') {
+      if (method !== 'GET') return json(405, { error: '지원하지 않는 작업입니다.' });
+      return await checkSlug(url, await database(env));
+    }
     if (path === '/api/upload') {
       if (method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
       return await upload(request, await database(env));
@@ -71,14 +90,35 @@ export async function handleApi(request, env) {
       if (method !== 'GET') return json(405, { error: '지원하지 않는 작업입니다.' });
       return await serveMedia(request, await database(env), media[1]);
     }
-    const match = path.match(/^\/api\/cards(?:\/([A-Za-z0-9_-]{16,40})(?:\/(responses))?)?$/);
+    const match = path.match(/^\/api\/cards(?:\/([A-Za-z0-9_-]{2,40})(?:\/(responses)(?:\/(\d+))?)?)?$/);
     if (!match) return json(404, { error: '주소를 확인해 주세요.' });
-    return await cards(request, method, await database(env), match[1], match[2]);
+    return await cards(request, method, await database(env), match[1], match[2], match[3]);
   } catch (err) {
     if (err instanceof InputError || err instanceof SyntaxError || err instanceof TypeError) return json(400, { error: GENERIC });
     console.error(err);
     return json(503, { error: '저장소를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.' });
   }
+}
+
+async function checkSlug(url, db) {
+  const raw = url.searchParams.get('slug') || '';
+  const cardRef = url.searchParams.get('card') || '';
+  const check = validateSlug(raw);
+  if (!check.slug) return json(200, { available: true, valid: true, slug: '', error: '' });
+  if (!check.valid) return json(200, { available: false, valid: false, slug: check.slug, error: check.error });
+  const existing = await db.prepare('SELECT card_id FROM card_slugs WHERE slug=?').bind(check.slug).first();
+  let currentId = '';
+  if (cardRef) {
+    const found = await resolveCard(db, cardRef);
+    currentId = found ? found.id : cardRef;
+  }
+  const available = !existing || (Boolean(currentId) && existing.card_id === currentId);
+  return json(200, {
+    available,
+    valid: true,
+    slug: check.slug,
+    error: available ? '' : '이미 사용 중인 URL 경로예요. 다른 이름을 입력해 주세요.',
+  });
 }
 
 async function assist(request) {
@@ -90,34 +130,51 @@ async function assist(request) {
   return json(503, { error: '문장 생성 모델에 연결할 수 없어요. 이름·날짜·색은 간단한 명령으로 입력할 수 있어요.' });
 }
 
-async function cards(request, method, db, card, responses) {
-  const row = card ? await db.prepare('SELECT * FROM cards WHERE id=?').bind(card).first() : null;
+async function cards(request, method, db, card, responses, replyId) {
+  const row = card ? await resolveCard(db, card) : null;
   if (card && !row) return json(404, { error: '청첩장을 찾을 수 없어요.' });
   const owner = Boolean(row && sameSecret(request.headers.get('Authorization') || '', 'Bearer ' + row.owner));
-  if (responses) return guests(request, method, db, row, owner);
+  if (responses) return guests(request, method, db, row, owner, replyId);
   if (card && method === 'GET') return json(200, { data: guestView(JSON.parse(row.content)), version: row.version });
   if ((!card && method === 'POST') || (card && method === 'PUT')) {
     if (card && !owner) return json(403, { error: '이 기기에 편집 권한이 없어요.' });
     const payload = await readJson(request, MAX_DOCUMENT + 4096);
     const data = payload.data;
     if (!data || typeof data !== 'object' || Array.isArray(data) || !['groom', 'bride', 'date'].every(k => typeof data[k] === 'string')) throw new InputError('fields');
+    let slug = '';
+    if (data.shareSlug !== undefined) {
+      const check = validateSlug(data.shareSlug);
+      if (!check.valid) return json(400, { error: check.error });
+      slug = check.slug;
+      data.shareSlug = slug;
+    }
+    const targetId = row ? row.id : token(15);
+    if (slug) {
+      const taken = await db.prepare('SELECT card_id FROM card_slugs WHERE slug=?').bind(slug).first();
+      if (taken && taken.card_id !== targetId) {
+        return json(409, { error: '이미 사용 중인 URL 경로예요. 다른 이름을 입력해 주세요.' });
+      }
+    }
     const content = JSON.stringify(data);
     if (new TextEncoder().encode(content).length > MAX_DOCUMENT)
       return json(413, { error: '청첩장 용량이 너무 커요. 사진을 다시 올린 뒤 저장해 주세요.' });
     if (card) {
       const version = payload.version ?? null;
-      const res = await db.prepare('UPDATE cards SET content=?, version=version+1 WHERE id=? AND version=?').bind(content, card, version).run();
+      const res = await db.prepare('UPDATE cards SET content=?, version=version+1 WHERE id=? AND version=?').bind(content, row.id, version).run();
       if (!res.meta.changes) return json(409, { error: '다른 창에서 수정했어요. 새로고침 후 다시 시도해 주세요.' });
-      return json(200, { id: card, version: row.version + 1 });
+      await db.prepare('DELETE FROM card_slugs WHERE card_id=?').bind(row.id).run();
+      if (slug) await db.prepare('INSERT INTO card_slugs(slug,card_id) VALUES(?,?)').bind(slug, row.id).run();
+      return json(200, { id: row.id, version: row.version + 1, slug });
     }
-    const id = token(15), secret = token(32);
-    await db.prepare('INSERT INTO cards VALUES(?,?,1,?)').bind(id, secret, content).run();
-    return json(200, { id, owner: secret, version: 1 });
+    const secret = token(32);
+    await db.prepare('INSERT INTO cards VALUES(?,?,1,?)').bind(targetId, secret, content).run();
+    if (slug) await db.prepare('INSERT INTO card_slugs(slug,card_id) VALUES(?,?)').bind(slug, targetId).run();
+    return json(200, { id: targetId, owner: secret, version: 1, slug });
   }
   return json(405, { error: '지원하지 않는 작업입니다.' });
 }
 
-async function guests(request, method, db, row, owner) {
+async function guests(request, method, db, row, owner, replyIdParam) {
   const card = row.id, settings = JSON.parse(row.content);
   if (method === 'GET') {
     const condition = owner ? '' : "AND kind='book'";
@@ -125,9 +182,28 @@ async function guests(request, method, db, row, owner) {
     // 강아지 카드 + 신랑·신부만 보기: 하객에게는 강아지(이름·포즈·날짜)만 보여 주고 편지 본문은 보내지 않음
     const dogPrivate = isPrivate && settings.guestbookStyle === '강아지 카드';
     if (!owner && (!guestbookOn(settings) || (isPrivate && !dogPrivate))) return json(200, { items: [] });
-    const { results } = await db.prepare('SELECT kind,name,message,guests,created FROM replies WHERE card=? ' + condition + ' ORDER BY id DESC LIMIT 500').bind(card).all();
+    const { results } = await db.prepare('SELECT id,kind,name,message,guests,created FROM replies WHERE card=? ' + condition + ' ORDER BY id DESC LIMIT 500').bind(card).all();
     if (!owner && dogPrivate) for (const it of results) if (it.kind === 'book') { it.message = ''; it.locked = true; }
     return json(200, { items: results });
+  }
+  if (method === 'DELETE') {
+    const body = await readOptionalJson(request, 4096);
+    const idRaw = replyIdParam !== undefined ? replyIdParam : body.id;
+    const replyId = pyInt(idRaw);
+    if (!(replyId > 0)) throw new InputError('replyId');
+    if (owner) {
+      const res = await db.prepare('DELETE FROM replies WHERE id=? AND card=?').bind(replyId, card).run();
+      if (!res.meta.changes) return json(404, { error: '삭제할 글을 찾을 수 없어요.' });
+      return json(200, { ok: true, id: replyId });
+    }
+    const savedPw = typeof settings.guestbookPassword === 'string' ? settings.guestbookPassword.trim() : '';
+    const providedPw = typeof body.password === 'string' ? body.password.trim() : String(request.headers.get('X-Guestbook-Password') || '').trim();
+    if (!savedPw || !providedPw || !sameSecret(providedPw, savedPw)) {
+      return json(403, { error: '관리자 비밀번호가 올바르지 않아요.' });
+    }
+    const res = await db.prepare("DELETE FROM replies WHERE id=? AND card=? AND kind='book'").bind(replyId, card).run();
+    if (!res.meta.changes) return json(404, { error: '삭제할 방명록 글을 찾을 수 없어요.' });
+    return json(200, { ok: true, id: replyId });
   }
   if (method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
   const body = await readJson(request, 2 * 1024 * 1024);
@@ -136,11 +212,15 @@ async function guests(request, method, db, row, owner) {
     : kind === 'book' ? guestbookOn(settings)
     : kind === 'rsvp' && truthy(settings.rsvp) && !hidden.includes('guests');
   if (!enabled) return json(400, { error: '접수가 마감되었어요.' });
+  if (kind === 'rsvp' && isRsvpDeadlinePassed(settings.rsvpDeadline)) {
+    return json(400, { error: '참석 응답 기간이 마감되었어요.' });
+  }
   const name = pyStr(body.name).trim(), message = pyStr(body.message).trim();
   const count = pyInt(body.guests);
+  const maxMessage = kind === 'rsvp' ? 1000 : 300;
   if (kind === 'snap') {
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(message) || message.length > 900_000) throw new InputError('snap');
-  } else if (!(message.length > 0 && message.length <= 300)) throw new InputError('message');
+  } else if (!(message.length > 0 && message.length <= maxMessage)) throw new InputError('message');
   if (!(name.length > 0 && name.length <= 40) || !(count >= 0 && count <= 20)) throw new InputError('name');
   await db.prepare('INSERT INTO replies(card,kind,name,message,guests,created) VALUES(?,?,?,?,?,?)')
     .bind(card, kind, name, message, count, Math.floor(Date.now() / 1000)).run();

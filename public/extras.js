@@ -1,5 +1,5 @@
 // invito 부가 기능: 인트로, 파티클, 예식 당일 안내, 개별 편지, 참석 응답 시트, QR, CSV, 비속어 확인
-import {el,btn,openingConfig,coverNameInfo,coverDateText} from './model.js';
+import {el,btn,openingConfig,coverNameInfo,coverDateText,isRsvpDeadlinePassed,parseRsvpMessage} from './model.js';
 import {UI} from './i18n.js';
 import qrcode from './vendor/qrcode/qrcode.mjs';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,7 +129,7 @@ export async function mountExtras(root,s,{publicView=false,lang='ko',preview=nul
   const L=q.get('letter')&&decodeLetter(q.get('letter'));if(L)queue.push({letter:L});
   if(s.openingType!=='없음')queue.push({opening:1});
   if(s.dayAuto!==false&&(todayKST()===s.date||q.get('day')==='1'))queue.push({day:1});
-  if(s.rsvpSheet&&s.rsvp&&!s.hidden.includes('guests')&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
+  if(s.rsvpSheet&&s.rsvp&&!s.hidden.includes('guests')&&!isRsvpDeadlinePassed(s.rsvpDeadline)&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
  }
  for(const step of queue){
   if(step.letter)await letterOverlay(layer,s,step.letter,lang);
@@ -147,15 +147,44 @@ export function qrCanvas(text,scale=10){
 }
 export function download(href,name){const a=el('a',{href,download:name});document.body.append(a);a.click();a.remove()}
 // ── 참석 응답 CSV ──
-export function parseRsvp(msg){const [attend='',side='',meal='',bus='']=String(msg).split(' · ');return {attend,side,meal,bus}}
+export function parseRsvp(msg){return parseRsvpMessage(msg)}
+const isAttendNo=a=>a.includes('어렵')||a.toLowerCase().includes("can't");
 export function summary(items){
- const r=items.filter(x=>x.kind==='rsvp');const yes=r.filter(x=>!parseRsvp(x.message).attend.includes('어렵'));
- return {total:r.length,yes:yes.length,no:r.length-yes.length,guests:yes.reduce((a,x)=>a+(+x.guests||0),0),meal:yes.filter(x=>parseRsvp(x.message).meal==='식사 O').length,bus:yes.filter(x=>parseRsvp(x.message).bus==='버스 O').length,book:items.filter(x=>x.kind==='book').length};
+ const r=items.filter(x=>x.kind==='rsvp');
+ const yes=r.filter(x=>!isAttendNo(parseRsvp(x.message).attend));
+ const parsed=yes.map(x=>parseRsvp(x.message));
+ return {
+  total:r.length,
+  yes:yes.length,
+  no:r.length-yes.length,
+  guests:yes.reduce((a,x)=>a+(+x.guests||0),0),
+  meal:parsed.filter(p=>p.meal==='식사 O'||p.meal==='Meal O').length,
+  bus:parsed.filter(p=>p.bus==='버스 O'||p.bus==='Bus O').length,
+  shuttle:parsed.filter(p=>/^(셔틀|Shuttle)\s*O$/i.test(p.shuttle)).length,
+  reception:parsed.filter(p=>/^(피로연|Reception)\s*O$/i.test(p.reception)).length,
+  afterparty:parsed.filter(p=>/^(애프터파티|Afterparty)\s*O$/i.test(p.afterparty)).length,
+  book:items.filter(x=>x.kind==='book').length
+ };
 }
 export function csv(items){
  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const rows=[['구분','성함','참석 여부','측','인원','식사','대절버스','메시지','작성 시각']];
- for(const x of items){if(x.kind==='snap')continue;const p=x.kind==='rsvp'?parseRsvp(x.message):{};rows.push([x.kind==='rsvp'?'참석 응답':'방명록',x.name,p.attend,p.side,x.kind==='rsvp'?x.guests:'',p.meal,p.bus,x.kind==='book'?x.message:'',new Date(x.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})])}
+ const rows=[['구분','성함','참석 여부','측','인원','식사','대절버스','메시지','작성 시각','추가 응답']];
+ for(const x of items){
+  if(x.kind==='snap')continue;
+  const p=x.kind==='rsvp'?parseRsvp(x.message):{};
+  rows.push([
+   x.kind==='rsvp'?'참석 응답':'방명록',
+   x.name,
+   p.attend||'',
+   p.side||'',
+   x.kind==='rsvp'?x.guests:'',
+   p.meal||'',
+   p.bus||'',
+   x.kind==='book'?x.message:'',
+   new Date(x.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),
+   x.kind==='rsvp'?(p.extraText||''):''
+  ]);
+ }
  return '\uFEFF'+rows.map(r=>r.map(esc).join(',')).join('\r\n');
 }
 // ── 비속어 확인 (간단한 목록 기반) ──

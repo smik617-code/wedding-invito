@@ -12,7 +12,8 @@ const EN={
  '전화':'Call','사진 남기기':'Share a photo','신랑':'Groom','신부':'Bride','신랑 아버지':"Groom's father",'신랑 어머니':"Groom's mother",'신부 아버지':"Bride's father",'신부 어머니':"Bride's mother",
  '아들':'Son','딸':'Daughter','장남':'Eldest son','차남':'Second son','막내아들':'Youngest son','장녀':'Eldest daughter','차녀':'Second daughter','막내딸':'Youngest daughter',
  '함께한 지':'Together for','일째':'days','신랑신부만 볼 수 있는 방명록이에요.':'Messages here are seen only by the couple.','방명록을 쓰면 여기에 모여요.':'Your messages will appear here.',
- '하객은 공유된 청첩장에서 방명록을 남길 수 있어요.':'Guests can sign the guestbook from the shared invitation.','예시':'Sample'
+ '하객은 공유된 청첩장에서 방명록을 남길 수 있어요.':'Guests can sign the guestbook from the shared invitation.','예시':'Sample',
+ '참석 응답이 마감되었어요':'RSVP is closed','응답 마감':'RSVP deadline','삭제':'Delete','이전':'Prev','다음':'Next'
 };
 export const tr=(lang,ko)=>lang==='en'?(EN[ko]??ko):ko;
 export const weekdays=lang=>lang==='en'?['S','M','T','W','T','F','S']:[...'일월화수목금토'];
