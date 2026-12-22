@@ -99,7 +99,7 @@ export function stationeryRead(s,note,lang='ko'){
 export function stationeryWrite(s,{name,lang='ko'}){
  const en=lang==='en',opts=[0,1,2,3,4,...(s.dogPhoto?[9]:[])];let val=opts[0];
  const top=svgEl('dl-dog',dogSVG(s,val));
- const pick=el('div',{class:'dl-pick',role:'radiogroup','aria-label':en?'Pick a puppy':'강아지 고르기'},...opts.map((v,i)=>{const b=el('button',{type:'button',class:'dl-opt'+(i?'':' active'),role:'radio','aria-checked':String(!i),'aria-label':v===9?'우리 강아지':DOU_POSES[v].name});b.innerHTML=dogSVG(s,v);b.append(el('small',{},v===9?(en?'Our pup':'우리 강아지'):DOU_POSES[v].name));
+ const pick=el('div',{class:'dl-pick',role:'radiogroup','aria-label':en?'Pick a puppy':'강아지 고르기'},...opts.map((v,i)=>{const b=el('button',{type:'button',class:'dl-opt'+(i?'':' active'),role:'radio','aria-checked':String(!i),'aria-label':v===9?(en?'Our pup':'우리 강아지'):DOU_POSES[v].name});b.innerHTML=dogSVG(s,v);
   b.onclick=()=>{val=v;top.innerHTML=dogSVG(s,v);pick.querySelectorAll('.dl-opt').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-checked',String(x===b))})};return b}));
  const message=el('textarea',{required:true,maxlength:300,rows:6,placeholder:en?'Write your congratulations here…':'두 사람에게 전할 축하 편지를 적어 주세요.','aria-label':en?'Message':'축하 편지'});
  name.classList.add('dl-name');name.placeholder=en?'Your name':'이름';

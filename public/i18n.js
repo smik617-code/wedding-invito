@@ -8,7 +8,7 @@ const EN={
  '인사말':'Our invitation','혼주 정보':'Our families','사진 한 장':'Photo','신랑·신부 소개':'About us','부모님의 편지':'Letters from our parents','달력':'The day',
  '갤러리':'Gallery','영상':'Film','예식장 약도':'Getting there','안내사항':'Good to know','계좌':'Gifts','연락처':'Contact','방명록':'Guestbook','하객 사진':'Guest photos',
  '마지막 인사':'Thank you','사전 인터뷰':'A few questions','연애 타임라인':'How we got here','함께한 시간':'Days together','화환 안내':'A gentle note','사진 한 장 2':'Photo',
- '지도에서 보기':'Open map','참석 여부 전하기':'Send RSVP','방명록 남기기':'Sign the guestbook','방명록 미리 보기':'Guestbook preview','복사':'Copy','계좌 안내':'Account',
+ '지도에서 보기':'Open map','참석 여부 전하기':'Send RSVP','방명록 남기기':'Sign the guestbook','방명록 미리 보기':'Guestbook preview','복사':'Copy','복사하기':'Copy','복사됨':'Copied','계좌 안내':'Account',
  '전화':'Call','사진 남기기':'Share a photo','신랑':'Groom','신부':'Bride','신랑 아버지':"Groom's father",'신랑 어머니':"Groom's mother",'신부 아버지':"Bride's father",'신부 어머니':"Bride's mother",
  '아들':'Son','딸':'Daughter','장남':'Eldest son','차남':'Second son','막내아들':'Youngest son','장녀':'Eldest daughter','차녀':'Second daughter','막내딸':'Youngest daughter',
  '함께한 지':'Together for','일째':'days','신랑신부만 볼 수 있는 방명록이에요.':'Messages here are seen only by the couple.','방명록을 쓰면 여기에 모여요.':'Your messages will appear here.',

@@ -1,4 +1,5 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels} from './model.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole} from './model.js';
+import {applyInfoStyle} from './typography.js';
 import {langOf,tr,weekdays} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
 import {dogGarden} from './garden.js';
@@ -7,10 +8,21 @@ import {applySectionType} from './typography.js';
 const svgSpan=(cls,html)=>{const n=el('span',{class:cls,'aria-hidden':'true'});n.innerHTML=html;return n};
 const MUM='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2">'+[0,45,90,135].map(r=>`<ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r} 12 11)"/><ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r+180} 12 11)"/>`).join('')+'<circle cx="12" cy="11" r="1.8"/></g></svg>';
 const mum=()=>{const n=el('span',{class:'mum',role:'img','aria-label':'고인'});n.innerHTML=MUM;return n};
-const photo=(src,label='사진')=>/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(src||'')?el('img',{class:'photo',src,alt:label}):el('span',{class:'blank',role:'img','aria-label':label},el('i',{class:'pic-icon','aria-hidden':'true'}),el('small',{},label));
+const photoSrc=src=>/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(src||'');
+const blank=(label='사진')=>el('span',{class:'blank',role:'img','aria-label':label},el('i',{class:'pic-icon','aria-hidden':'true'}),el('small',{},label));
 let noticeMemory=0;
 export function invitation(s0,actions,publicView=false,opening=false){
  const lang=langOf(s0),s={...s0,lang},T=k=>tr(lang,k);
+ const photo=(src,label='사진',fitKey)=>{
+  if(!photoSrc(src))return blank(label);
+  const img=el('img',{class:'photo',src,alt:label});
+  if(!fitKey)return img;
+  const fit=photoFitOf(s,fitKey);
+  img.style.objectPosition=fit.x+'% '+fit.y+'%';
+  img.style.transform='scale('+(fit.z/100)+')';
+  img.style.transformOrigin=fit.x+'% '+fit.y+'%';
+  return el('span',{class:'photo-frame'},img);
+ };
  const root=el('article',{class:'invitation texture-'+({'기본':'plain','종이':'paper','줄무늬':'line'}[s.texture]||'plain')});
  root.classList.add('tpl'+(Number(s.template)||0),'scale-'+({'크게':'l','더 크게':'xl'}[s.textScale]||'m'));if(lang==='en')root.classList.add('lang-en');if(s.noZoom)root.classList.add('nozoom');root.dataset.lang=lang;
  root.style.setProperty('--accent',/^#[\da-f]{6}$/i.test(s.accent)?s.accent:'#624141');
@@ -35,8 +47,8 @@ export function invitation(s0,actions,publicView=false,opening=false){
  function makeCover(){
   const cover=el('header',{class:'cover t'+typ,'data-sec':'cover'});
   const color=s.sectionColors?.cover;if(/^#[0-9a-f]{6}$/i.test(color||''))cover.style.backgroundColor=color;
-  const title=el('div',{class:'en-names',style:{textAlign:({'왼쪽':'left','가운데':'center','오른쪽':'right'})[s.align],fontWeight:s.weight==='굵게'?'700':s.weight==='얇게'?'300':'400'}},el('span',{},s.groomEn||'Groom'),el('span',{},'&'+(s.brideEn||'Bride')));
-  const pic=bind(el('div',{class:'cover-photo'},photo(s.coverPhoto)), 'cover');
+  const title=el('div',{class:'en-names',style:{textAlign:({'왼쪽':'left','가운데':'center','오른쪽':'right'})[s.align],fontWeight:s.weight==='굵게'?'700':s.weight==='얇게'?'300':'400'}},el('span',{},s.groomEn||'Groom'),el('span',{},'& '+(s.brideEn||'Bride')));
+  const pic=bind(el('div',{class:'cover-photo'},photo(s.coverPhoto,'사진','coverPhoto')), 'cover');
   const pair=[s.groom||'신랑',s.bride||'신부'];if(s.brideFirst)pair.reverse();const ko=el('h1',{},pair.join(' · '));
   const caption=el('p',{class:'venue'},[s.venue,s.hall].filter(Boolean).join(' '));
   const date=el('p',{class:'date'},dateLabel(s));
@@ -45,7 +57,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   if(s.subtitle)cover.append(el('p',{class:'subtitle'},s.subtitle));
   cover.append(bind(caption,'day'),bind(date,'day'));
   if(s.sticker!=='없음'){
-   const item=s.sticker==='내 스티커'?photo(s.cutout,'내 스티커'):s.sticker;
+   const item=s.sticker==='내 스티커'?(photoSrc(s.cutout)?el('img',{class:'photo',src:s.cutout,alt:'내 스티커'}):blank('내 스티커')):s.sticker;
    const variant={'살랑이기':' sway','반짝이기':' sparkle'}[s.stickerMotion]||'';
    cover.append(el('span',{class:'sticker'+variant,style:{left:Number(s.stickerX)+'%',top:Number(s.stickerY)+'%',width:Number(s.stickerSize)+'cqw',fontSize:Number(s.stickerSize)+'cqw'}},item));
   }
@@ -64,9 +76,29 @@ export function invitation(s0,actions,publicView=false,opening=false){
    const kids=[...cover.querySelectorAll('.sticker')];
    cover.replaceChildren(pic,el('div',{class:'airy-fade','aria-hidden':'true'}),bind(el('div',{class:'airy-text'},el('p',{class:'date'},when),el('p',{class:'venue'},[s.venue,s.hall].filter(Boolean).join(' · '))),'day'),el('h1',{class:'sr-only'},pair.join(' · ')),...kids);
   }
-  if(typ===11){const pin=el('div',{class:'hero-pin'});pin.append(...cover.childNodes);cover.append(pin)}
+  if(typ===11){
+   const pin=el('div',{class:'hero-pin'});pin.append(...cover.childNodes);cover.append(pin);
+   const photo=pin.querySelector('.cover-photo'),stickers=[...pin.querySelectorAll('.sticker')];
+   const top=el('div',{class:'hero-copy hero-copy-top'}),bot=el('div',{class:'hero-copy hero-copy-bottom'}),gap=el('div',{class:'hero-gap','aria-hidden':'true'});
+   for(const n of [...pin.childNodes]){
+    if(n===photo||stickers.includes(n))continue;
+    if(n.classList?.contains('cover-kicker')||n.classList?.contains('en-names'))top.append(n);else bot.append(n);
+   }
+   pin.replaceChildren(top,gap,photo,bot,...stickers);
+  }
   if((publicView||opening)&&s.mood!=='없음')cover.classList.add('opening','fx'+(['이름 떠오르기','영화 타이틀','초점 맞추기','손글씨','가운데서 열리기'].indexOf(s.mood)+1));
   return bind(cover,'cover');
+ }
+ function applyCoverType(cover,state){
+  const cfg=coverTypeOf(state),x=Number(cfg.x)||0,y=Number(cfg.y)||0,size=Number(cfg.size)||100,font=fontCss(cfg.font);
+  cover.style.setProperty('--cover-x',x+'cqw');
+  cover.style.setProperty('--cover-y',y+'cqw');
+  cover.style.setProperty('--cover-scale',String(size/100));
+  if(font){cover.classList.add('has-cover-font');cover.style.setProperty('--cover-font',font)}
+  for(const n of cover.querySelectorAll('.cover-kicker,.en-names,.ss-names,h1,.subtitle,.venue,.date,.hall,.airy-text')){
+   if(n.classList.contains('sr-only')||(n.closest('.airy-text')&&!n.classList.contains('airy-text')))continue;
+   n.classList.add('cover-type');
+  }
  }
  const p=(txt)=>el('p',{},txt||'');
  const contactLines=['신랑','신랑 아버지','신랑 어머니','신부','신부 아버지','신부 어머니'].flatMap((n,i)=>{
@@ -149,20 +181,39 @@ export function invitation(s0,actions,publicView=false,opening=false){
  }
  const content={
   cover:makeCover,
-  fullPhoto:()=>block('fullPhoto',photo(s.fullPhoto),p(s.photoCaption)),
-  secondPhoto:()=>block('secondPhoto',photo(s.secondPhoto),p(s.secondCaption)),
+  fullPhoto:()=>block('fullPhoto',photo(s.fullPhoto,'사진','fullPhoto'),p(s.photoCaption)),
+  secondPhoto:()=>block('secondPhoto',photo(s.secondPhoto,'사진','secondPhoto'),p(s.secondCaption)),
   film,
   snaps:()=>block('snaps',el('h2',{},'Guest Snap'),p('하객 사진'),btn('사진 남기기',actions.snap,{class:'chip'})),
   invitation:()=>block('invitation',p(s.greeting||'두 사람의 인사말을 적어 주세요.\n처음 만난 이야기, 앞으로의 약속처럼\n하객에게 전하고 싶은 마음을 담아요.'),typ===10&&!s.hidden.includes('parents')&&el('div',{class:'ss-parents'},...parentLines)),
   parents:()=>typ===10&&!s.hidden.includes('invitation')?null:block('parents',...parentLines),
-  childhood:()=>block('childhood',el('div',{class:'couple-grid'},el('div',{},photo(s.gChildPhoto,'신랑 어린 시절'),p(s.gChildCaption||'신랑')),el('div',{},photo(s.bChildPhoto,'신부 어린 시절'),p(s.bChildCaption||'신부')))),
-  couple:()=>block('couple',el('div',{class:'couple-grid'},...['b','g'].map((side,i)=>el('div',{},photo(s[side+'Portrait']),el('b',{},(i?'Groom. ':'Bride. ')+(i?s.groom:s.bride)),p(s[side+'Intro'])))),...(s.questions||[]).map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
-  letter:()=>block('letter',...['g','b'].map((v,i)=>el('div',{},s[v+'LetterPhoto']?photo(s[v+'LetterPhoto']):'',s[v+'Letter']?p(s[v+'Letter']):(!publicView?p((i?'신부':'신랑')+' 측 부모님의 편지'):'')))),
+  childhood:()=>block('childhood',el('div',{class:'couple-grid'},el('div',{},photo(s.gChildPhoto,'신랑 어린 시절','gChildPhoto'),p(s.gChildCaption||'신랑')),el('div',{},photo(s.bChildPhoto,'신부 어린 시절','bChildPhoto'),p(s.bChildCaption||'신부')))),
+  couple:()=>block('couple',el('div',{class:'couple-grid'},...['b','g'].map((side,i)=>el('div',{},photo(s[side+'Portrait'],'사진',side+'Portrait'),el('b',{},(i?'Groom. ':'Bride. ')+(i?s.groom:s.bride)),p(s[side+'Intro'])))),...(s.questions||[]).map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
+  letter:()=>block('letter',...['g','b'].map((v,i)=>el('div',{},s[v+'LetterPhoto']?photo(s[v+'LetterPhoto'],'사진',v+'LetterPhoto'):'',s[v+'Letter']?p(s[v+'Letter']):(!publicView?p((i?'신부':'신랑')+' 측 부모님의 편지'):'')))),
   day:()=>block('day',p(dateLabel(s,true)),calendar(),s.countdown&&countdown(),s.togetherInDay&&togetherLine(false),p([s.venue,s.hall].filter(Boolean).join(' '))),
   gallery:()=>block('gallery',gallery()),
   location:()=>block('location',locationCard(s,{lang,actions,svg:svgSpan}),...s.directions.map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
   info:()=>block('info',...s.infoItems.map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
-  account:()=>block('account',...s.accounts.map(x=>el('details',{open:s.accountOpen},el('summary',{},x.title||T('계좌 안내')),p(x.body),btn(T('복사'),()=>actions.copy(x.body))))),
+  account:()=>block('account',...s.accounts.map(x=>{
+   const role=accountRole(x.title);
+   const rows=parseAccountBody(x.body);
+   const copyBtn=(text)=>{
+    const b=btn([el('i',{class:'acct-copy-ico','aria-hidden':'true'}),T('복사하기')],async e=>{
+     e.preventDefault();e.stopPropagation();
+     await actions.copy(text);
+     b.classList.add('done');b.lastChild.textContent=T('복사됨');
+     setTimeout(()=>{if(b.isConnected){b.classList.remove('done');b.lastChild.textContent=T('복사하기')}},1600);
+    },{class:'acct-copy','aria-label':T('복사하기')});
+    return b;
+   };
+   const body=rows.length?rows.map(row=>{
+    const name=row.holder||row.raw;
+    const label=role&&name&&!name.startsWith(role)?role+' '+name:name;
+    const sub=[row.bank,row.number].filter(Boolean).join(' ')||(!row.holder? '':row.raw);
+    return el('div',{class:'acct-row'},el('div',{class:'acct-meta'},el('b',{},label),sub&&sub!==label?el('span',{},sub):''),copyBtn(row.copy));
+   }):[el('p',{class:'acct-empty'},x.body||'')];
+   return el('details',{class:'acct-card',open:s.accountOpen},el('summary',{},x.title||T('계좌 안내')),el('div',{class:'acct-list'},...body));
+  })),
   contact:()=>block('contact',...(contactLines.length?contactLines:[p('신랑 · 신부')])),
   guests:()=>block('guests',typ===10&&p(T('참석 여부를 미리 알려 주시면\n더 정성껏 준비하겠습니다.')),s.rsvp&&btn(T('참석 여부 전하기'),()=>actions.guest('rsvp'),{class:'chip'})),
   guestbook:()=>{
@@ -174,7 +225,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
    else if(list&&!publicView)list.append(...[['지은','두 사람 결혼 정말 축하해! 행복하게 살아 💐'],['민호','드디어! 오래오래 지금처럼 웃으며 지내세요.'],['할머니','우리 강아지들 축하한다']].map(([n,m])=>el('div',{class:'gb-item'},el('p',{},m),el('b',{},n+' · '+T('예시')))));
    return block('guestbook',!publicView&&p(T('하객은 공유된 청첩장에서 방명록을 남길 수 있어요.')),list,btn(T(publicView?'방명록 남기기':'방명록 미리 보기'),()=>actions.guest('book'),{class:'chip'}));
   },
-  ending:()=>{const n=block('ending',s.endingPhoto?photo(s.endingPhoto):(s.endingStyle!=='기본'?photo(null,'엔딩 사진'):null),p(s.ending),typ===10&&s.endingStyle==='기본'&&el('p',{class:'ss-sign'},(s.brideFirst?[s.bride,s.groom]:[s.groom,s.bride]).join('  ·  ')));n.classList.add('ending-'+({'스크롤 페이드':'fade','블러 카드':'blur'}[s.endingStyle]||'basic'));if(s.endingStyle==='스크롤 페이드')n.classList.add('rv');return n},
+  ending:()=>{const n=block('ending',s.endingPhoto?photo(s.endingPhoto,'사진','endingPhoto'):(s.endingStyle!=='기본'?photo(null,'엔딩 사진'):null),p(s.ending),typ===10&&s.endingStyle==='기본'&&el('p',{class:'ss-sign'},(s.brideFirst?[s.bride,s.groom]:[s.groom,s.bride]).join('  ·  ')));n.classList.add('ending-'+({'스크롤 페이드':'fade','블러 카드':'blur'}[s.endingStyle]||'basic'));if(s.endingStyle==='스크롤 페이드')n.classList.add('rv');return n},
   interview:()=>block('interview',...(s.interview.length?s.interview:[{title:'처음 만난 날, 서로의 첫인상은?',body:'답변을 적어 주세요.'}]).map(x=>el('div',{class:'qa'},el('p',{class:'q'},el('b',{},'Q. '),x.title),x.body?el('p',{class:'a'},el('b',{},'A. '),x.body):(!publicView?el('p',{class:'a qa-empty'},el('b',{},'A. '),'답변을 적어 주세요.'):'')))),
   timeline:()=>block('timeline',el('ol',{class:'timeline-list'},...(s.timeline.length?s.timeline:[{date:'2021-05-01',title:'처음 만난 날',body:'친구의 소개로'},{date:'2026-10-03',title:'프러포즈',body:''}]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>{const date=String(x.date||'').slice(0,7).replace('-','. ').trim(),title=String(x.title||'').trim(),body=String(x.body||'').trim();const pic=typeof x.photo==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo)?x.photo:'';return {date,title,body,pic}}).filter(x=>x.date||x.title||x.body||x.pic).map(x=>el('li',{class:x.pic?'has-photo':''},x.date&&el('time',{},x.date),x.title&&el('b',{},x.title),x.body&&el('p',{},x.body),x.pic&&el('figure',{class:'tl-photo'},el('img',{src:x.pic,alt:x.title||'타임라인 사진',loading:'lazy',decoding:'async'})))))),
   together:()=>block('together',togetherLine(true)),
@@ -182,7 +233,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  };
  const thanks=s.thanksAfter&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
  if(thanks&&publicView)root.append(el('section',{class:'block'},el('h2',{},'Thank you'),p(s.thanks)));
- else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n)root.append(applySectionType(n,s.sectionType?.[id]))}}
+ else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n){root.append(applySectionType(n,s.sectionType?.[id]));if(id==='cover')applyCoverType(n,s);if(id==='info')applyInfoStyle(n,s.infoStyle)}}}
  placeStickers(root,s,!publicView);
  if(typ===11)root.prepend(el('div',{class:'progress','aria-hidden':'true'}));
  root.append(el('footer',{},'invito'));return root;

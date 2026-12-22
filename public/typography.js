@@ -25,3 +25,16 @@ export function applySectionType(root,cfg){
  }
  return root;
 }
+
+export function applyInfoStyle(root,cfg){
+ if(!root||!cfg||typeof cfg!=='object')return root;
+ const nodes=[root,...root.querySelectorAll('h2,h2+small,.note,.note b,.note p')];
+ for(const n of nodes){
+  if(cfg.color)n.style.color=cfg.color;
+  if(cfg.font&&fontCss(cfg.font))n.style.fontFamily=fontCss(cfg.font);
+  if(cfg.size&&cfg.size!==100)n.style.fontSize=(cfg.size/100)+'em';
+  if(cfg.tracking)n.style.letterSpacing=(cfg.tracking/100)+'em';
+  if(cfg.leading&&cfg.leading!==180)n.style.lineHeight=String(cfg.leading/100);
+ }
+ return root;
+}
