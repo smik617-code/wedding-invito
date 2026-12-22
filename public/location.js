@@ -1,5 +1,5 @@
 // invito 오시는 길: 예식장 정보 + 바로 움직이는 지도 + 지도 앱 버튼 (아이콘은 직접 그린 단순 도형)
-import {el} from './model.js';
+import {el,mapOffsetOf} from './model.js';
 const I={
  phone:'<svg viewBox="0 0 24 24"><path d="M6.6 3.5l2.6-.4 1.7 4-1.9 1.4a11 11 0 005 5l1.4-1.9 4 1.7-.4 2.6a2 2 0 01-2 1.6C10.4 17.5 6.5 13.6 5 7.5a2 2 0 011.6-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
  copy:'<svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 15.5V6.2A2.2 2.2 0 017.2 4H15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
@@ -23,9 +23,17 @@ export function locationCard(s,{lang='ko',actions,svg}){
   addr&&el('div',{class:'loc-line addr'},el('p',{},addr),el('button',{type:'button',class:'loc-ico','aria-label':en?'Copy address':'주소 복사하기',title:en?'Copy address':'주소 복사',onclick:e=>{e.stopPropagation();actions?.copy?.(addr)}},svg('i',I.copy))));
  if(!q)return head;
  const out=[head];
- if(s.mapEmbed!==false)out.push(el('div',{class:'loc-map'},
-  el('iframe',{src:L.embed,title:(en?'Map of ':'지도: ')+q,loading:'lazy',referrerpolicy:'no-referrer-when-downgrade',allowfullscreen:true}),
-  el('a',{class:'loc-kakao',href:L.kakao,target:'_blank',rel:'noopener'},en?'Open Kakao Map':'카카오맵 열기')));
+ if(s.mapEmbed!==false){
+  const off=mapOffsetOf(s);
+  const mapBox=el('div',{class:'loc-map'+(off.adjusted?' loc-map-adjusted':'')},
+   el('iframe',{src:L.embed,title:(en?'Map of ':'지도: ')+q,loading:'lazy',referrerpolicy:'no-referrer-when-downgrade',allowfullscreen:true}),
+   el('a',{class:'loc-kakao',href:L.kakao,target:'_blank',rel:'noopener'},en?'Open Kakao Map':'카카오맵 열기'));
+  if(off.adjusted){
+   mapBox.style.setProperty('--map-ox',String(off.x));
+   mapBox.style.setProperty('--map-oy',String(off.y));
+  }
+  out.push(mapBox);
+ }
  const app=(k,label,href,ext=true)=>el('a',{class:'loc-app',href,...(ext?{target:'_blank',rel:'noopener'}:{}),onclick:e=>{e.stopPropagation();if(k==='tmap'){const t=setTimeout(()=>{if(!document.hidden)window.open('https://www.tmap.co.kr/','_blank','noopener')},1400);addEventListener('visibilitychange',()=>clearTimeout(t),{once:true})}}},svg('i',I[k]),el('span',{},label));
  out.push(el('div',{class:'loc-apps'},app('naver',en?'Naver':'네이버',L.naver),app('tmap','T MAP',L.tmap,false),app('google',en?'Google':'구글맵',L.google)),el('hr',{class:'loc-rule'}));
  return el('div',{class:'loc-card'},...out);

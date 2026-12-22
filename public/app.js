@@ -125,7 +125,42 @@ function edit(id){if(mode!=='edit')return;if(document.body.classList.contains('e
 async function copy(txt){
  try{await navigator.clipboard.writeText(txt);toast('복사했어요.')}catch{modal('복사할 내용',el('textarea',{readonly:true,value:txt}));body.querySelector('textarea').select()}
 }
-function lightbox(images,i){function show(at){modal('사진 '+(at+1)+' / '+images.length,el('img',{class:'large',src:images[at],alt:'갤러리 사진'}),el('div',{class:'actions'},btn('이전',()=>show(at-1),{disabled:at===0}),btn('다음',()=>show(at+1),{disabled:at===images.length-1}))) }show(i)}
+function lightbox(images,i){
+ if(s.galleryLightbox===false)return;
+ const protect=Boolean(s.galleryProtect);
+ if(protect){
+  dlg.classList.add('lightbox-protected');
+  const stopCtx=e=>e.preventDefault();
+  const stopWheel=e=>{if(e.ctrlKey)e.preventDefault()};
+  const stopPinch=e=>{if(e.touches&&e.touches.length>1)e.preventDefault()};
+  dlg.addEventListener('contextmenu',stopCtx);
+  dlg.addEventListener('wheel',stopWheel,{passive:false});
+  dlg.addEventListener('touchmove',stopPinch,{passive:false});
+  dlg.addEventListener('close',()=>{
+   dlg.classList.remove('lightbox-protected');
+   dlg.removeEventListener('contextmenu',stopCtx);
+   dlg.removeEventListener('wheel',stopWheel);
+   dlg.removeEventListener('touchmove',stopPinch);
+  },{once:true});
+ }
+ function show(at){
+  const img=el('img',{class:'large'+(protect?' protected':''),src:images[at],alt:'갤러리 사진',...(protect?{draggable:'false'}:{})});
+  let visual=img;
+  if(protect){
+   const stage=el('div',{class:'lightbox-stage protected'},img,el('div',{class:'lightbox-shield','aria-hidden':'true'}));
+   const stop=e=>e.preventDefault();
+   stage.addEventListener('contextmenu',stop);
+   stage.addEventListener('dragstart',stop);
+   stage.addEventListener('gesturestart',stop);
+   stage.addEventListener('gesturechange',stop);
+   stage.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+   stage.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+   visual=stage;
+  }
+  modal('사진 '+(at+1)+' / '+images.length,visual,el('div',{class:'actions'},btn('이전',()=>show(at-1),{disabled:at===0}),btn('다음',()=>show(at+1),{disabled:at===images.length-1})));
+ }
+ show(i);
+}
 function link(){const u=new URL('./',location.href);u.searchParams.set('card',record.share.id);return u.href}
 function sharedDialog(){
  const url=link(),input=el('input',{readonly:true,value:url,'aria-label':'하객용 링크'});

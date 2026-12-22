@@ -36,7 +36,10 @@ export const defaultState=()=>({
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
  interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,rsvpSheet:false,rsvpMeal:true,rsvpBus:false,dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
- order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},sectionType:{},coverType:{},photoFit:{},infoStyle:{},gallery:[],galleryLayout:'모아보기',accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
+ order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},sectionType:{},coverType:{},photoFit:{},infoStyle:{},gallery:[],galleryLayout:'모아보기',galleryLightbox:true,galleryProtect:false,galleryFit:{},
+ invitationStyle:'기본',invitationAlign:'가운데',parentsLayout:'기본',nameColors:{},
+ multiDay:false,extraDays:[],hideTime:false,mapOffsetX:0,mapOffsetY:0,calendarStyle:'기본형',calendarLang:'',
+ accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
  ending:'저희의 시작을 함께해 주셔서 감사합니다.',thanks:'바쁘신 중에도 저희의 시작을 함께해 주셔서 진심으로 감사드립니다.\n보내 주신 축하와 마음 잊지 않고, 서로 아끼며 잘 살겠습니다.'
 });
 export function el(tag,attrs={},...children){
@@ -56,9 +59,15 @@ export const btn=(txt,action,attrs={})=>el('button',{type:'button',onclick:actio
 export function dateLabel(s,long=false){
  const dt=new Date(s.date+'T'+(s.time||'12:00')+':00');
  if(Number.isNaN(+dt))return '';
- if(long)return new Intl.DateTimeFormat(s.lang==='en'?'en-US':'ko-KR',{dateStyle:'full',timeStyle:'short'}).format(dt);
+ const hideTime=Boolean(s.hideTime);
+ if(long){
+  const opts=hideTime?{dateStyle:'full'}:{dateStyle:'full',timeStyle:'short'};
+  return new Intl.DateTimeFormat(s.lang==='en'?'en-US':'ko-KR',opts).format(dt);
+ }
  const day=['SUN','MON','TUE','WED','THU','FRI','SAT'][dt.getDay()];
- return s.date.split('-').join('. ' )+' '+day+' '+(dt.getHours()%12||12)+(dt.getMinutes()?':'+String(dt.getMinutes()).padStart(2,'0'):'')+(dt.getHours()<12?'AM':'PM');
+ const datePart=s.date.split('-').join('. ')+' '+day;
+ if(hideTime)return datePart;
+ return datePart+' '+(dt.getHours()%12||12)+(dt.getMinutes()?':'+String(dt.getMinutes()).padStart(2,'0'):'')+(dt.getHours()<12?'AM':'PM');
 }
 export const TYPE_MIN=70,TYPE_MAX=160;
 export const COVER_X_MIN=-36,COVER_X_MAX=36,COVER_Y_MIN=-48,COVER_Y_MAX=48;
@@ -174,6 +183,21 @@ export function normalizeState(data={}){
  s.bgGradientDir=BG_GRADIENT_DIRS.includes(data.bgGradientDir)?data.bgGradientDir:'180deg';
  s.photoFit=cleanPhotoFit(data.photoFit);
  s.infoStyle=cleanInfoStyle(data.infoStyle);
+ s.invitationStyle=INVITATION_STYLES.includes(data.invitationStyle)?data.invitationStyle:'기본';
+ s.invitationAlign=INVITATION_ALIGNS.includes(data.invitationAlign)?data.invitationAlign:'가운데';
+ s.parentsLayout=PARENTS_LAYOUTS.includes(data.parentsLayout)?data.parentsLayout:'기본';
+ s.nameColors=cleanNameColors(data.nameColors);
+ s.multiDay=Boolean(data.multiDay);
+ s.extraDays=cleanExtraDays(data.extraDays);
+ s.hideTime=Boolean(data.hideTime);
+ s.mapOffsetX=clampInt(data.mapOffsetX,MAP_OFFSET_MIN,MAP_OFFSET_MAX,0);
+ s.mapOffsetY=clampInt(data.mapOffsetY,MAP_OFFSET_MIN,MAP_OFFSET_MAX,0);
+ s.calendarStyle=CALENDAR_STYLES.includes(data.calendarStyle)?data.calendarStyle:'기본형';
+ s.calendarLang=cleanCalendarLang(data.calendarLang);
+ s.galleryLayout=GALLERY_LAYOUTS.includes(data.galleryLayout)?data.galleryLayout:'모아보기';
+ s.galleryLightbox=data.galleryLightbox!==false;
+ s.galleryProtect=Boolean(data.galleryProtect);
+ s.galleryFit=cleanGalleryFit(data.galleryFit,Array.isArray(s.gallery)?s.gallery.length:undefined);
  s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
  if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
  else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];
@@ -264,11 +288,13 @@ export function englishDateLabel(state){
  const dt=new Date(Date.UTC(y,mo-1,d));
  if(Number.isNaN(+dt)||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return '';
  let out=`${EN_WEEKDAYS[dt.getUTCDay()]}, ${EN_MONTHS[mo-1]} ${d}, ${y}`;
- const tm=String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
- if(tm){
-  const hh=Number(tm[1]),mm=Number(tm[2]);
-  if(hh>=0&&hh<24&&mm>=0&&mm<60){
-   out+=` · ${hh%12||12}:${String(mm).padStart(2,'0')} ${hh<12?'AM':'PM'}`;
+ if(!state?.hideTime){
+  const tm=String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
+  if(tm){
+   const hh=Number(tm[1]),mm=Number(tm[2]);
+   if(hh>=0&&hh<24&&mm>=0&&mm<60){
+    out+=` · ${hh%12||12}:${String(mm).padStart(2,'0')} ${hh<12?'AM':'PM'}`;
+   }
   }
  }
  return out;
@@ -278,7 +304,7 @@ export function coverDateText(state,template=state?.template,lang=state?.lang){
  const typ=Number(template)||0;
  if(typ===10||typ===12){
   const [y,m,d]=String(state?.date||'').split('-').map(Number);
-  const tm=String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
+  const tm=!state?.hideTime&&String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
   const hh=tm?Number(tm[1]):NaN,mm=tm?Number(tm[2]):NaN;
   if(lang==='en'||!y||!m||!d)return dateLabel(state);
   if(typ===10)return `${y}년 ${m}월 ${d}일`+(Number.isFinite(hh)?`  ·  ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
@@ -370,6 +396,195 @@ export function moveGalleryItem(list,from,to){
  const next=[...list], [item]=next.splice(from,1);
  next.splice(to,0,item);
  return next;
+}
+export const INVITATION_STYLES=['기본','카드형'];
+export const INVITATION_ALIGNS=['왼쪽','가운데','오른쪽'];
+export const PARENTS_LAYOUTS=['기본','세로형','이름만'];
+export const NAME_COLOR_KEYS=['groom','bride','groomParents','brideParents'];
+export const MAP_OFFSET_MIN=-25,MAP_OFFSET_MAX=25;
+export const CALENDAR_STYLES=['기본형','간략형'];
+export const GALLERY_LAYOUTS=['넘겨보기','모아보기','아치형'];
+export const EXTRA_DAYS_MAX=10;
+export function cleanNameColors(raw){
+ const out={};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+ const fallbackParents=cleanHexColor(raw.parents);
+ for(const k of NAME_COLOR_KEYS){
+  const c=cleanHexColor(raw[k])||((k==='groomParents'||k==='brideParents')?fallbackParents:'');
+  if(c)out[k]=c;
+ }
+ return out;
+}
+export function isParentsBeforeInvitation(orderList){
+ if(!Array.isArray(orderList))return false;
+ const inv=orderList.indexOf('invitation'),par=orderList.indexOf('parents');
+ return inv>=0&&par>=0&&par<inv;
+}
+export function setInvitationParentsOrder(orderList,parentsFirst){
+ if(!Array.isArray(orderList))return orderList;
+ const inv=orderList.indexOf('invitation'),par=orderList.indexOf('parents');
+ if(inv<0||par<0)return [...orderList];
+ const currentlyParentsFirst=par<inv;
+ if(currentlyParentsFirst===Boolean(parentsFirst))return [...orderList];
+ const next=[...orderList];
+ [next[inv],next[par]]=[next[par],next[inv]];
+ return next;
+}
+export function splitTextByNames(text,entries){
+ const src=String(text??'');
+ if(!src)return [];
+ const active=(entries||[])
+  .filter(e=>e&&typeof e.name==='string'&&e.name.trim().length>=2&&e.color)
+  .map(e=>({name:e.name.trim(),color:e.color,role:e.role||''}))
+  .sort((a,b)=>b.name.length-a.name.length);
+ if(!active.length)return [{text:src,color:'',role:''}];
+ const map=new Map();
+ for(const e of active)if(!map.has(e.name))map.set(e.name,e);
+ const pattern=new RegExp('('+[...map.keys()].map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','g');
+ return src.split(pattern).filter(Boolean).map(part=>{
+  const hit=map.get(part);
+  return hit?{text:part,color:hit.color,role:hit.role}:{text:part,color:'',role:''};
+ });
+}
+export function cleanExtraDays(raw){
+ if(!Array.isArray(raw))return [];
+ const out=[];
+ for(const item of raw){
+  if(!item||typeof item!=='object'||Array.isArray(item))continue;
+  out.push({
+   label:typeof item.label==='string'?item.label.slice(0,40):'',
+   date:typeof item.date==='string'?item.date.slice(0,20):'',
+   time:typeof item.time==='string'?item.time.slice(0,10):'',
+   venue:typeof item.venue==='string'?item.venue.slice(0,80):'',
+   hall:typeof item.hall==='string'?item.hall.slice(0,80):''
+  });
+  if(out.length>=EXTRA_DAYS_MAX)break;
+ }
+ return out;
+}
+export function formatExtraDayDate(ev,{lang='ko',hideTime=false}={}){
+ const rawDate=String(ev?.date||'').trim();
+ const m=rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ let dateStr=rawDate;
+ if(m){
+  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if(!Number.isNaN(+dt)&&dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d){
+   if(lang==='en')dateStr=`${EN_WEEKDAYS[dt.getUTCDay()]}, ${EN_MONTHS[mo-1]} ${d}, ${y}`;
+   else dateStr=`${y}년 ${mo}월 ${d}일 ${['일','월','화','수','목','금','토'][dt.getUTCDay()]}요일`;
+  }
+ }
+ let timeStr='';
+ if(!hideTime){
+  const tm=String(ev?.time||'').trim().match(/^(\d{1,2}):(\d{2})/);
+  if(tm){
+   const hh=Number(tm[1]),mm=Number(tm[2]);
+   if(hh>=0&&hh<24&&mm>=0&&mm<60){
+    if(lang==='en')timeStr=`${hh%12||12}:${String(mm).padStart(2,'0')} ${hh<12?'AM':'PM'}`;
+    else timeStr=`${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`;
+   }
+  }
+ }
+ return [dateStr,timeStr].filter(Boolean).join(lang==='en'?' · ':' ');
+}
+export function cleanCalendarLang(raw){
+ return raw==='ko'||raw==='en'?raw:'';
+}
+export function resolveCalendarLang(state,fallbackLang=state?.lang){
+ if(state?.calendarLang==='en')return 'en';
+ if(state?.calendarLang==='ko')return 'ko';
+ return fallbackLang==='en'?'en':'ko';
+}
+const EN_WEEKDAYS_SHORT=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+const KO_WEEKDAYS=['일','월','화','수','목','금','토'];
+export function calendarMeta(state,fallbackLang=state?.lang){
+ const m=String(state?.date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return null;
+ const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]);
+ const dt=new Date(Date.UTC(year,month-1,day));
+ if(Number.isNaN(+dt)||dt.getUTCFullYear()!==year||dt.getUTCMonth()!==month-1||dt.getUTCDate()!==day)return null;
+ const lang=resolveCalendarLang(state,fallbackLang);
+ const explicit=cleanCalendarLang(state?.calendarLang);
+ const monthName=lang==='en'?EN_MONTHS[month-1]:`${month}월`;
+ let header;
+ if(lang==='en')header=`${EN_MONTHS[month-1]} ${year}`;
+ else if(explicit==='ko')header=`${year}년 ${month}월`;
+ else header=`${year}. ${String(month).padStart(2,'0')}`;
+ const weekdayIdx=dt.getUTCDay();
+ const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const firstWeekday=new Date(Date.UTC(year,month-1,1)).getUTCDay();
+ const weekStart=day-weekdayIdx;
+ const weekCells=[];
+ for(let i=0;i<7;i++){
+  const num=weekStart+i;
+  weekCells.push(num>=1&&num<=daysInMonth?num:null);
+ }
+ return {
+  year,month,day,lang,monthName,header,
+  weekdays:lang==='en'?EN_WEEKDAYS_SHORT:KO_WEEKDAYS,
+  weekdayShort:lang==='en'?EN_WEEKDAYS_SHORT[weekdayIdx]:KO_WEEKDAYS[weekdayIdx],
+  weekdayFull:lang==='en'?EN_WEEKDAYS[weekdayIdx]:KO_WEEKDAYS[weekdayIdx]+'요일',
+  daysInMonth,firstWeekday,weekCells
+ };
+}
+export function mapOffsetOf(state){
+ const x=clampInt(state?.mapOffsetX,MAP_OFFSET_MIN,MAP_OFFSET_MAX,0);
+ const y=clampInt(state?.mapOffsetY,MAP_OFFSET_MIN,MAP_OFFSET_MAX,0);
+ return {x,y,adjusted:x!==0||y!==0};
+}
+export function defaultGalleryFit(){return {z:100,x:50,y:50}}
+export function galleryFitOf(state,index){
+ const d=defaultGalleryFit();
+ const key=String(index);
+ const v=state?.galleryFit?.[key];
+ if(!v||typeof v!=='object'||Array.isArray(v))return d;
+ return {
+  z:clampInt(v.z,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,d.z),
+  x:clampInt(v.x,0,100,d.x),
+  y:clampInt(v.y,0,100,d.y)
+ };
+}
+export function cleanGalleryFit(raw,maxLen){
+ const out={};
+ if(!raw||typeof raw!=='object')return out;
+ const entries=Array.isArray(raw)?raw.map((v,i)=>[String(i),v]):Object.entries(raw);
+ for(const [k,v] of entries){
+  if(!/^\d{1,2}$/.test(k)||!v||typeof v!=='object'||Array.isArray(v))continue;
+  const idx=Number(k);
+  if(maxLen!=null&&idx>=maxLen)continue;
+  const c={};
+  const z=clampInt(v.z,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,100);
+  const x=clampInt(v.x,0,100,50);
+  const y=clampInt(v.y,0,100,50);
+  if(z!==100)c.z=z;
+  if(x!==50)c.x=x;
+  if(y!==50)c.y=y;
+  if(Object.keys(c).length)out[String(idx)]=c;
+ }
+ return out;
+}
+export function moveGalleryState(list,fitMap,from,to){
+ if(!Array.isArray(list)||from===to||from<0||to<0||from>=list.length||to>=list.length){
+  return {gallery:Array.isArray(list)?[...list]:[],galleryFit:cleanGalleryFit(fitMap,Array.isArray(list)?list.length:0)};
+ }
+ const clean=cleanGalleryFit(fitMap,list.length);
+ const paired=list.map((src,i)=>({src,fit:clean[String(i)]||null}));
+ const [moved]=paired.splice(from,1);
+ paired.splice(to,0,moved);
+ const nextFit={};
+ paired.forEach((p,i)=>{if(p.fit)nextFit[String(i)]=p.fit});
+ return {gallery:paired.map(p=>p.src),galleryFit:nextFit};
+}
+export function removeGalleryState(list,fitMap,index){
+ if(!Array.isArray(list)||index<0||index>=list.length){
+  return {gallery:Array.isArray(list)?[...list]:[],galleryFit:cleanGalleryFit(fitMap,Array.isArray(list)?list.length:0)};
+ }
+ const clean=cleanGalleryFit(fitMap,list.length);
+ const paired=list.map((src,i)=>({src,fit:clean[String(i)]||null}));
+ paired.splice(index,1);
+ const nextFit={};
+ paired.forEach((p,i)=>{if(p.fit)nextFit[String(i)]=p.fit});
+ return {gallery:paired.map(p=>p.src),galleryFit:nextFit};
 }
 export function moveUnpinned(orderList,pinned,fromId,beforeId){
  if(!orderList.includes(fromId)||pinned.includes(fromId))return orderList;

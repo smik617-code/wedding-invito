@@ -81,7 +81,7 @@ export function dayGuide(layer,s,lang){
   const transit=s.dayTransit||(s.directions||[]).map(d=>[d.title,d.body].filter(Boolean).join(' · ')).join('\n');
   const o=overlay(layer,'day-guide',
    el('p',{class:'kicker'},'WEDDING DAY'),el('h3',{},t.day),el('p',{class:'lead'},t.dayLead),
-   el('div',{class:'venue-card'},el('b',{},s.venue),el('span',{},[s.hall,s.time].filter(Boolean).join(' · ')),s.address&&el('small',{},s.address)),
+   el('div',{class:'venue-card'},el('b',{},s.venue),el('span',{},[s.hall,s.hideTime?'':s.time].filter(Boolean).join(' · ')),s.address&&el('small',{},s.address)),
    el('div',{class:'map-links'},...maps.map(([n,href])=>el('a',{href,target:'_blank',rel:'noopener'},n))),
    s.dayParking&&el('div',{class:'info'},el('b',{},t.parking),el('p',{},s.dayParking)),
    transit&&el('div',{class:'info'},el('b',{},t.transit),el('p',{},transit)),

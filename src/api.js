@@ -11,13 +11,14 @@ const GENERIC = '입력 내용 또는 파일 용량을 확인해 주세요.';
 
 const GUEST_FIELDS = {
   contact: [0, 1, 2, 3, 4, 5].map(i => 'tel' + i),
-  account: ['accounts'], location: ['address', 'directions', 'venuePhone', 'mapEmbed'], info: ['infoItems'],
-  invitation: ['greeting'],
+  account: ['accounts'], location: ['address', 'directions', 'venuePhone', 'mapEmbed', 'mapOffsetX', 'mapOffsetY'], info: ['infoItems'],
+  invitation: ['greeting', 'invitationStyle', 'invitationAlign'],
   parents: ['g', 'b'].flatMap(side => ['Parent0', 'Parent1', 'Late0', 'Late1', 'Relation'].map(key => side + key)),
   couple: ['questions', 'gIntro', 'bIntro', 'gPortrait', 'bPortrait'], letter: ['gLetter', 'bLetter', 'gLetterPhoto', 'bLetterPhoto'],
-  gallery: ['gallery'], fullPhoto: ['fullPhoto', 'photoCaption'], secondPhoto: ['secondPhoto', 'secondCaption'], film: ['filmUrl'],
+  gallery: ['gallery', 'galleryFit'], fullPhoto: ['fullPhoto', 'photoCaption'], secondPhoto: ['secondPhoto', 'secondCaption'], film: ['filmUrl'],
   ending: ['ending', 'endingPhoto'], childhood: ['gChildPhoto', 'bChildPhoto', 'gChildCaption', 'bChildCaption'],
   guestbook: ['dogPhoto'], interview: ['interview'], timeline: ['timeline'], together: ['togetherStart'], wreath: ['wreathMessage'],
+  day: ['extraDays'],
 };
 
 const list = v => (Array.isArray(v) ? v : []);
