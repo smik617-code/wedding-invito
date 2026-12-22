@@ -64,7 +64,7 @@ export function applyCoverTextStyle(cover,cfg){
  applyArea(
   cover.querySelectorAll('.en-names,.ss-names,h1:not(.sr-only),.cover-custom-name'),
   cfg.name,
-  cover.querySelectorAll('.en-names span,.ss-names span,.ss-names i,.cover-custom-name span')
+  cover.querySelectorAll('.en-names span,.ss-names span,.ss-names i,h1:not(.sr-only) span,.cover-custom-name span')
  );
  applyArea(cover.querySelectorAll('.date'),cfg.date);
  applyArea(cover.querySelectorAll('.venue,.hall'),cfg.venue,cover.querySelectorAll('.venue span'));

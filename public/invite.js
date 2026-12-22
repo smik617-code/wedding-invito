@@ -1,4 +1,4 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed,playableQuizItems,gradeQuiz,DEFAULT_QUIZ_SAMPLES} from './model.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverIsBrideFirst,coverDateText,coverVenueInfo,airyFadeDepthOf,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed,playableQuizItems,gradeQuiz,DEFAULT_QUIZ_SAMPLES} from './model.js';
 import {applyInfoStyle,applySectionType,applyCoverTextStyle} from './typography.js';
 import {langOf,tr} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
@@ -9,7 +9,52 @@ const MUM='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="cu
 const mum=()=>{const n=el('span',{class:'mum',role:'img','aria-label':'고인'});n.innerHTML=MUM;return n};
 const photoSrc=src=>typeof src==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(src);
 const blank=(label='사진')=>el('span',{class:'blank',role:'img','aria-label':label},el('i',{class:'pic-icon','aria-hidden':'true'}),el('small',{},label));
-let noticeMemory=0;
+let noticeMemory=0,coverSvgUid=0;
+const escXml=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const EN_MON_SHORT=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+function cinemaDateParts(s,lang){
+ const m=String(s?.date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ const ymd=m?`${m[1]}. ${m[2]}. ${m[3]}`:dateLabel(s);
+ let timeLabel='';
+ if(!s?.hideTime){
+  const tm=String(s?.time||'').match(/^(\d{1,2}):(\d{2})/);
+  if(tm){
+   const hh=Number(tm[1]),mm=Number(tm[2]);
+   if(hh>=0&&hh<24&&mm>=0&&mm<60){
+    timeLabel=lang==='en'
+     ?`${hh%12||12}:${String(mm).padStart(2,'0')} ${hh<12?'AM':'PM'}`
+     :`${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`;
+   }
+  }
+ }
+ return {ymd,timeLabel};
+}
+function colorBlockDate(s){
+ const m=String(s?.date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return dateLabel(s);
+ const mo=Number(m[2]),d=Number(m[3]);
+ if(s?.coverDateEn&&mo>=1&&mo<=12)return `${EN_MON_SHORT[mo-1]} ${d}`;
+ return `${mo}.${String(d).padStart(2,'0')}`;
+}
+const HEART_SVG='<svg viewBox="0 0 24 22" aria-hidden="true"><path fill="currentColor" d="M12 20.6C11.4 20.1 2 13.7 2 6.8 2 3.4 4.6 1 7.7 1c1.9 0 3.5 1 4.3 2.4C12.8 2 14.4 1 16.3 1 19.4 1 22 3.4 22 6.8c0 6.9-9.4 13.3-10 13.8z"/></svg>';
+function callaArcNode(text,uid){
+ const n=el('div',{class:'cl-arc'});
+ const id='cl-arc-'+uid;
+ n.innerHTML=`<svg viewBox="0 0 280 70" role="img" aria-label="${escXml(text)}"><defs><path id="${id}" d="M 38,56 Q 140,12 242,56" fill="none"/></defs><text class="cl-arc-text" text-anchor="middle"><textPath href="#${id}" startOffset="50%">${escXml(text)}</textPath></text></svg>`;
+ return n;
+}
+function callaPearlNode(uid){
+ const n=el('span',{class:'cl-pearl','aria-hidden':'true'});
+ const gid='cl-p-'+uid,sid='cl-ps-'+uid;
+ n.innerHTML=`<svg viewBox="0 0 44 44"><defs><radialGradient id="${gid}" cx="36%" cy="32%" r="64%"><stop offset="0%" stop-color="#ffffff"/><stop offset="28%" stop-color="#fbfaf6"/><stop offset="68%" stop-color="#e3ded3"/><stop offset="100%" stop-color="#bdb6a8"/></radialGradient><radialGradient id="${sid}" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#8b8376" stop-opacity=".28"/><stop offset="100%" stop-color="#8b8376" stop-opacity="0"/></radialGradient></defs><ellipse cx="23" cy="36" rx="11" ry="4.2" fill="url(#${sid})"/><circle cx="22" cy="20" r="13.5" fill="url(#${gid})"/><ellipse cx="17.2" cy="15.2" rx="4.2" ry="2.7" transform="rotate(-28 17.2 15.2)" fill="#ffffff" opacity=".88"/></svg>`;
+ return n;
+}
+function callaLilyBotanical(uid){
+ const n=el('div',{class:'cl-botanical','aria-hidden':'true'});
+ const f='cl-emb-'+uid,g1='cl-g1-'+uid,g2='cl-g2-'+uid,g3='cl-g3-'+uid,gs='cl-gs-'+uid;
+ n.innerHTML=`<svg viewBox="0 0 360 390" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><filter id="${f}" x="-18%" y="-12%" width="136%" height="128%"><feDropShadow dx="3" dy="8" stdDeviation="6" flood-color="#b9b4a8" flood-opacity=".34"/><feDropShadow dx="-2" dy="-2" stdDeviation="3" flood-color="#ffffff" flood-opacity=".75"/></filter><linearGradient id="${g1}" x1="18%" y1="8%" x2="86%" y2="92%"><stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#f7f6f1"/><stop offset="84%" stop-color="#e9e6de"/><stop offset="100%" stop-color="#dbd7cd"/></linearGradient><linearGradient id="${g2}" x1="12%" y1="10%" x2="88%" y2="90%"><stop offset="0%" stop-color="#fdfcfa"/><stop offset="52%" stop-color="#f2f0ea"/><stop offset="100%" stop-color="#dfdacf"/></linearGradient><linearGradient id="${g3}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="60%" stop-color="#f0eee7"/><stop offset="100%" stop-color="#dad6cb"/></linearGradient><linearGradient id="${gs}" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#fdfcf9"/><stop offset="55%" stop-color="#f1efe8"/><stop offset="100%" stop-color="#dcd8ce"/></linearGradient></defs><g filter="url(#${f})"><path d="M180 390 C184 338 190 278 199 208 L212 208 C203 280 198 338 194 390 Z" fill="url(#${gs})"/><path d="M170 390 C162 332 146 278 128 228 L139 224 C158 274 174 330 182 390 Z" fill="url(#${gs})"/><path d="M168 390 C145 344 106 312 46 300 C88 286 132 296 164 336 C173 347 178 366 181 390 Z" fill="url(#${g2})"/><path d="M196 390 C216 320 250 264 294 202 C298 196 302 190 306 183 C292 228 274 282 246 334 C232 359 221 376 213 390 Z" fill="url(#${g3})"/><path d="M196 390 C210 330 236 276 286 216 C272 258 248 312 214 390 Z" fill="#ffffff" opacity=".48"/><path d="M198 226 C188 188 184 148 188 112 C192 78 214 54 246 48 C264 45 278 52 287 60 C272 62 262 72 260 88 C258 106 250 120 236 134 C222 148 214 184 212 226 Z" fill="url(#${g1})"/><path d="M198 224 C188 192 178 152 176 116 C175 84 198 58 232 54 C248 52 262 56 274 62 C254 64 244 74 240 94 C236 114 222 128 210 144 C202 155 200 186 202 224 Z" fill="url(#${g2})"/><path d="M214 134 C221 124 224 114 223 102 C222 97 226 95 229 100 C233 111 230 124 222 135 Z" fill="#ebe8df"/><path d="M188 118 C196 92 214 70 242 63" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".82"/><path d="M132 238 C118 202 98 176 96 146 C94 118 114 98 136 96 C158 94 176 112 174 134 C172 154 156 168 148 192 C143 207 142 222 142 238 Z" fill="url(#${g1})"/><path d="M132 236 C122 204 108 174 108 148 C108 124 126 106 146 108 C162 110 170 124 166 142 C162 158 146 172 140 198 C138 210 137 224 137 236 Z" fill="url(#${g2})"/><path d="M136 164 C132 154 132 144 136 135 C138 131 142 132 142 137 C142 147 141 157 139 165 Z" fill="#e8e4da"/><path d="M107 138 C112 116 128 104 148 106" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".78"/></g></svg>`;
+ return n;
+}
 export function invitation(s0,actions,publicView=false,opening=false){
  const lang=langOf(s0),s={...s0,lang},T=k=>tr(lang,k);
  const photo=(src,label='사진',fitKey)=>{
@@ -75,7 +120,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   const ko=nameInfo.custom?makeCustomNameNode('h1','cover-custom-name'):el('h1',{},nameInfo.ko);
   const caption=makeVenueNode();
   const date=el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr);
-  if(typ&&typ!==10&&typ!==12)cover.append(el('div',{class:'cover-kicker'},['','Wedding Invitation','WEDDING FILM','You are invited','Save the date','Save the Date',"We’re Getting Married",'One Evening','Together with our families','The Wedding of','','The Wedding Day'][typ]));
+  if(typ&&typ<12&&typ!==10)cover.append(el('div',{class:'cover-kicker'},['','Wedding Invitation','WEDDING FILM','You are invited','Save the date','Save the Date',"We’re Getting Married",'One Evening','Together with our families','The Wedding of','','The Wedding Day'][typ]));
   if(title)cover.append(pic,bind(title,'cover'),bind(ko,'cover'));
   else cover.append(pic,bind(ko,'cover'));
   if(s.subtitle)cover.append(el('p',{class:'subtitle'},s.subtitle));
@@ -94,10 +139,102 @@ export function invitation(s0,actions,publicView=false,opening=false){
   }
   if(typ===12){
    const kids=[...cover.querySelectorAll('.sticker')];
+   const depth=airyFadeDepthOf(s);
+   cover.style.setProperty('--airy-fade-depth',depth+'%');
+   if(depth>0){
+    cover.style.setProperty('--airy-stop-1',Math.round(depth*.45)+'%');
+    cover.style.setProperty('--airy-stop-2',Math.round(depth*.68)+'%');
+    cover.style.setProperty('--airy-stop-3',depth+'%');
+   }else{
+    cover.style.setProperty('--airy-stop-1','0%');
+    cover.style.setProperty('--airy-stop-2','0%');
+    cover.style.setProperty('--airy-stop-3','0%');
+   }
    const airyKids=[];
    if(nameInfo.custom)airyKids.push(bind(makeCustomNameNode('h1','cover-custom-name'),'cover'));
    airyKids.push(el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr),makeVenueNode());
-   cover.replaceChildren(pic,el('div',{class:'airy-fade','aria-hidden':'true'}),bind(el('div',{class:'airy-text'},...airyKids),'day'),!nameInfo.custom?el('h1',{class:'sr-only'},nameInfo.ko):'',...kids);
+   cover.replaceChildren(pic,el('div',{class:'airy-fade'+(depth===0?' is-off':''),'aria-hidden':'true'}),bind(el('div',{class:'airy-text'},...airyKids),'day'),!nameInfo.custom?el('h1',{class:'sr-only'},nameInfo.ko):'',...kids);
+  }
+  if(typ===13){
+   const kids=[...cover.querySelectorAll('.sticker')];
+   const tagline=(s.subtitle||'').trim()||'TWO HEARTS BECOME ONE';
+   const cpNames=nameInfo.custom
+    ?makeCustomNameNode('h1','cover-custom-name cp-names')
+    :el('h1',{class:'cp-names'},el('span',{},nameInfo.koPair[0]),el('span',{},nameInfo.koPair[1]));
+   const rawEn=[String(s.groomEn||'Groom'),String(s.brideEn||'Bride')];
+   if(coverIsBrideFirst(s))rawEn.reverse();
+   const [e1,e2]=(nameInfo.enPair||rawEn).map(v=>String(v||'').trim().toUpperCase()||'COUPLE');
+   const credits=`A ${e1} AND ${e2} PRODUCTION · "THE PROMISE"\nSTARRING ${e1} & ${e2} · WITH OUR BELOVED FAMILIES AND FRIENDS\nMUSIC BY THE FIRST DANCE · EDITED BY TIME · DIRECTED BY LOVE`;
+   const {ymd,timeLabel}=cinemaDateParts(s,lang);
+   const dateRow=s.coverDateEn
+    ?el('div',{class:'cp-date-row'},el('p',{class:'date date-en'},dateStr))
+    :el('div',{class:'cp-date-row'},el('p',{class:'date'},ymd),el('span',{class:'cp-ceremony'},'IN CEREMONY'));
+   const cpVenue=(()=>{
+    if(venueInfo.twoLine&&venueInfo.lines.length>1){
+     return el('p',{class:'venue two-line'},el('span',{class:'venue-name'},venueInfo.venue),el('span',{class:'venue-hall'},[venueInfo.hall,!s.coverDateEn&&timeLabel].filter(Boolean).join(' · ')));
+    }
+    return el('p',{class:'venue'},[venueInfo.text,!s.coverDateEn&&timeLabel].filter(Boolean).join(' · '));
+   })();
+   cover.replaceChildren(
+    pic,
+    el('div',{class:'cp-scrim','aria-hidden':'true'}),
+    el('div',{class:'cp-top'},el('p',{class:'subtitle cp-tagline'},tagline),bind(cpNames,'cover')),
+    el('div',{class:'cp-bottom'},
+     el('div',{class:'cp-title'},el('span',{class:'cp-title-the'},'The'),el('strong',{class:'cp-title-main'},'PROMISE')),
+     el('p',{class:'cp-credits'},credits),
+     bind(dateRow,'day'),
+     bind(cpVenue,'day')),
+    ...kids
+   );
+  }
+  if(typ===14){
+   const kids=[...cover.querySelectorAll('.sticker')];
+   const hearts=el('div',{class:'cb-hearts','aria-hidden':'true'},
+    svgSpan('cb-heart h1',HEART_SVG),svgSpan('cb-heart h2',HEART_SVG),svgSpan('cb-heart h3',HEART_SVG),svgSpan('cb-heart h4',HEART_SVG));
+   const badge=bind(el('div',{class:'cb-badge'},el('p',{class:'date'+(s.coverDateEn?' date-en':'')},colorBlockDate(s))),'day');
+   const phrase=(s.subtitle||'').trim()||'COME FOR THE LOVE\nSTAY FOR THE MARRIAGE';
+   const cbNames=nameInfo.custom
+    ?makeCustomNameNode('h1','cover-custom-name cb-names')
+    :el('h1',{class:'cb-names'},el('span',{},nameInfo.enPair[0]),el('span',{},nameInfo.enPair[1]));
+   cover.replaceChildren(
+    el('div',{class:'cb-hero'},pic,badge,hearts),
+    el('div',{class:'cb-panel'},
+     el('div',{class:'cb-copy'},el('p',{class:'subtitle cb-phrase'},phrase),bind(makeVenueNode(),'day')),
+     bind(cbNames,'cover')),
+    ...kids
+   );
+  }
+  if(typ===15){
+   const kids=[...cover.querySelectorAll('.sticker')];
+   const uid=++coverSvgUid;
+   const arcText=(s.subtitle||'').trim()||'The marriage of';
+   const clNames=nameInfo.custom
+    ?makeCustomNameNode('h1','cover-custom-name cl-names')
+    :el('h1',{class:'cl-names'},el('span',{class:'cl-name'},nameInfo.enPair[0]),callaPearlNode(uid),el('span',{class:'cl-name'},nameInfo.enPair[1]));
+   cover.replaceChildren(
+    el('div',{class:'cl-head'},callaArcNode(arcText,uid),bind(clNames,'cover')),
+    callaLilyBotanical(uid),
+    bind(el('div',{class:'cl-meta'},el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr),makeVenueNode()),'day'),
+    ...kids
+   );
+  }
+  if(typ===16){
+   const kids=[...cover.querySelectorAll('.sticker')];
+   const greeting=(s.subtitle||'').trim()||'아름다운 날,\n첫 시작을 축복해 주세요';
+   const edNames=nameInfo.custom
+    ?makeCustomNameNode('h1','cover-custom-name ed-names')
+    :el('h1',{class:'ed-names'},el('span',{},nameInfo.enPair[0]),el('span',{},nameInfo.enPair[1]));
+   cover.replaceChildren(
+    pic,
+    el('div',{class:'ed-footer'},
+     el('div',{class:'ed-left'},
+      el('span',{class:'ed-rule','aria-hidden':'true'}),
+      el('p',{class:'subtitle ed-greeting'},greeting),
+      bind(el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr),'day'),
+      bind(makeVenueNode(),'day')),
+     el('div',{class:'ed-right'},bind(edNames,'cover'))),
+    ...kids
+   );
   }
   if(typ===11){
    const pin=el('div',{class:'hero-pin'});pin.append(...cover.childNodes);cover.append(pin);
@@ -121,7 +258,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   cover.style.setProperty('--cover-y',y+'cqw');
   cover.style.setProperty('--cover-scale',String(size/100));
   if(font){cover.classList.add('has-cover-font');cover.style.setProperty('--cover-font',font)}
-  for(const n of cover.querySelectorAll('.cover-kicker,.en-names,.ss-names,h1,.cover-custom-name,.subtitle,.venue,.date,.hall,.airy-text')){
+  for(const n of cover.querySelectorAll('.cover-kicker,.en-names,.ss-names,h1,.cover-custom-name,.subtitle,.venue,.date,.hall,.airy-text,.cp-title,.cp-credits,.cl-arc,.ed-rule')){
    if(n.classList.contains('sr-only')||(n.closest('.airy-text')&&!n.classList.contains('airy-text')))continue;
    n.classList.add('cover-type');
   }

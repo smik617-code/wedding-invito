@@ -18,9 +18,23 @@ export const labels=Object.fromEntries(sections.map(([k,,n])=>[k,n]));
 export const order=components.filter(([k])=>k!=='secondPhoto').map(([k])=>k);
 export const titles={day:'Wedding day',gallery:'Photo book',couple:'Groom & Bride',letter:'Letter of Blessing',location:'Location',info:'Information',account:'With love',contact:'Contact',guests:'RSVP',guestbook:'Guestbook',childhood:'Our Childhood',ending:'Thank you',interview:'Interview',timeline:'Our Story',together:'Together',wreath:'Notice',quiz:'Quiz Show'};
 export const bgPics=[['default','기본'],['meadow','나무 울타리 마당'],['wildflower','들꽃 풀밭']];
-export const templates=['액자','카드 액자','모노 필름','초대장','레이스','세이브 더 데이트','매거진','미드나잇','크림 페이퍼','핀스트라이프','씬 스크롤','챕터 스크롤','에어리'];
+export const templates=['액자','카드 액자','모노 필름','초대장','레이스','세이브 더 데이트','매거진','미드나잇','크림 페이퍼','핀스트라이프','씬 스크롤','챕터 스크롤','에어리','시네마 포스터','컬러 블록','카라 릴리','에디토리얼'];
+export const hiddenTemplates=[1,4,5,8,9];
+export const visibleTemplateIds=templates.map((_,i)=>i).filter(i=>!hiddenTemplates.includes(i));
+export const AIRY_FADE_MIN=0,AIRY_FADE_MAX=80,AIRY_FADE_DEFAULT=42;
 // 새 템플릿은 어울리는 색·글씨를 함께 적용(이후 꾸미기에서 자유롭게 바꿀 수 있음)
-export const templatePresets={7:{palette:22,font:'세리프',bodyFont:'Pretendard',texture:'기본'},8:{palette:20,font:'클래식 세리프',bodyFont:'마루부리',texture:'종이'},9:{palette:7,font:'세리프',bodyFont:'본고딕',texture:'기본'},10:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true,countdown:true,galleryLayout:'모아보기',accountOpen:false},11:{palette:10,font:'세리프',bodyFont:'고운바탕',texture:'기본',reveal:true,countdown:true,galleryLayout:'넘겨보기'},12:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true}};
+export const templatePresets={
+ 7:{palette:22,font:'세리프',bodyFont:'Pretendard',texture:'기본'},
+ 8:{palette:20,font:'클래식 세리프',bodyFont:'마루부리',texture:'종이'},
+ 9:{palette:7,font:'세리프',bodyFont:'본고딕',texture:'기본'},
+ 10:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true,countdown:true,galleryLayout:'모아보기',accountOpen:false},
+ 11:{palette:10,font:'세리프',bodyFont:'고운바탕',texture:'기본',reveal:true,countdown:true,galleryLayout:'넘겨보기'},
+ 12:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true},
+ 13:{palette:3,font:'세리프',bodyFont:'Pretendard',texture:'기본',reveal:true},
+ 14:{palette:9,accent:'#b85243',paper:'#ffffff',font:'모던',bodyFont:'Pretendard',texture:'기본',reveal:true},
+ 15:{palette:21,accent:'#3f3c37',paper:'#f6f5f0',font:'세리프',bodyFont:'고운바탕',texture:'기본',reveal:true},
+ 16:{palette:3,accent:'#2c2a28',paper:'#ffffff',font:'세리프',bodyFont:'나눔명조',texture:'기본',reveal:true}
+};
 export const palettes=[
  ['레드 카멜','#624141','#fffdf7'],['버터 그린','#657254','#fffce8'],['크림','#94734f','#fff8ec'],['화이트','#45413e','#ffffff'],['세이지','#596c5d','#f4f6ef'],['로즈','#996d71','#fff4f4'],['골든 토프','#887559','#f8f4eb'],['네이비','#2b415c','#f3f5f7'],['블루','#496a88','#f2f8fd'],['토스카나','#ad6c4a','#fff5e9'],['카푸치노','#806352','#f6f0e8'],['벚꽃','#af768d','#fff3f6'],['이브닝 로즈','#8b576b','#f9eef2'],['위스테리아','#75608c','#f4f0fa'],['올리브','#687143','#f6f6ee'],['유칼립투스','#598078','#eef8f1'],['프로즌 레이크','#597781','#f1f7f9'],['잉크','#383b43','#f8f9fb'],['모노','#444444','#f7f7f7'],['종이 와인','#704450','#f9f0e8'],['레터프레스','#6a6659','#f3eedf'],['리넨','#807861','#f5f1e6'],['블랙','#eae6e0','#191919'],['차콜','#ece7e0','#303033'],['에스프레소','#f6e8d5','#392e29'],['벨벳 네이비','#ebe4db','#253043'],['포레스트','#e4ead6','#344638'],['와인','#f3e2dc','#542e37'],['로즈우드','#f3dfdc','#613f42'],['버건디','#f4e6df','#632b3c'],['플럼','#eee4f3','#503950'],['딥 틸','#dcece6','#214b4d']
 ];
@@ -32,7 +46,7 @@ export const defaultState=()=>({
  template:0,palette:0,accent:palettes[0][1],paper:palettes[0][2],font:'필기체',bodyFont:'명조',align:'가운데',size:47,bodySize:15,weight:'보통',mood:'없음',sticker:'없음',stickerX:71,stickerY:48,stickerSize:14,stickerMotion:'고정',music:'없음',spacing:'보통',texture:'기본',reveal:false,countdown:false,
  bgGradient:false,bgGradientStart:palettes[0][2],bgGradientEnd:'#f3e7dc',bgGradientDir:'180deg',
  openingType:'없음',openingTone:'#1c1a19',openingText:'',openingTextColor:'',openingFontSize:34,openingSpeed:1,openingDuration:2.9,particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
- coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},
+ coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},airyFadeDepth:AIRY_FADE_DEFAULT,
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
  interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',quiz:[],quizResults:{high:'',mid:'',low:''},
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,guestbookPassword:'',guestbookHasAdmin:false,
@@ -114,11 +128,16 @@ export function cleanPhotoFit(raw){
  }
  return out;
 }
+export function airyFadeDepthOf(state){
+ const raw=state?.airyFadeDepth;
+ if(typeof raw==='boolean'||(raw!=null&&typeof raw==='object'))return AIRY_FADE_DEFAULT;
+ return clampInt(raw,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT);
+}
 export function cleanCoverType(raw){
  const out={};
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
  for(const [id,v] of Object.entries(raw)){
-  if(!/^(?:[0-9]|1[0-2])$/.test(id)||!v||typeof v!=='object'||Array.isArray(v))continue;
+  if(!/^\d{1,2}$/.test(id)||!v||typeof v!=='object'||Array.isArray(v))continue;
   if(Number(id)>=templates.length)continue;
   const c={};
   const x=Math.round(Number(v.x)),y=Math.round(Number(v.y)),size=Math.round(Number(v.size));
@@ -254,6 +273,7 @@ export function normalizeState(data={}){
  s.sectionType=cleanSectionType(src.sectionType);
  s.coverType=cleanCoverType(src.coverType);
  s.coverTextStyle=cleanCoverTextStyle(src.coverTextStyle);
+ s.airyFadeDepth=airyFadeDepthOf(src);
  s.coverCustomName=cleanCoverCustomName(src.coverCustomName);
  s.coverOrder=cleanCoverOrder(src.coverOrder);
  s.coverDateEn=Boolean(src.coverDateEn);
@@ -414,13 +434,15 @@ export function englishDateLabel(state){
 export function coverDateText(state,template=state?.template,lang=state?.lang){
  if(state?.coverDateEn)return englishDateLabel(state)||dateLabel(state);
  const typ=Number(template)||0;
- if(typ===10||typ===12){
+ if(typ===10||typ===12||typ===16){
   const [y,m,d]=String(state?.date||'').split('-').map(Number);
   const tm=!state?.hideTime&&String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
   const hh=tm?Number(tm[1]):NaN,mm=tm?Number(tm[2]):NaN;
   if(lang==='en'||!y||!m||!d)return dateLabel(state);
   if(typ===10)return `${y}년 ${m}월 ${d}일`+(Number.isFinite(hh)?`  ·  ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
-  const wd=['일','월','화','수','목','금','토'][new Date(Date.UTC(y,m-1,d)).getUTCDay()]+'요일';
+  const wdShort=['일','월','화','수','목','금','토'][new Date(Date.UTC(y,m-1,d)).getUTCDay()];
+  if(typ===16)return `${y}.${String(m).padStart(2,'0')}.${String(d).padStart(2,'0')} ${wdShort}`+(Number.isFinite(hh)?` ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
+  const wd=wdShort+'요일';
   return `${y}년 ${m}월 ${d}일 ${wd}`+(Number.isFinite(hh)?` ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
  }
  return dateLabel(state);

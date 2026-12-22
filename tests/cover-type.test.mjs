@@ -32,7 +32,7 @@ test('normalizeState keeps independent template settings',()=>{
  assert.deepEqual(coverTypeOf(s,0),{x:6,font:'세리프'});
  assert.deepEqual(coverTypeOf(s,11),{y:-10,size:90});
  assert.deepEqual(coverTypeOf(s,1),{});
- assert.equal(templates.length,13);
+ assert.equal(templates.length,17);
  assert.deepEqual(defaultState().coverType,{});
 });
 

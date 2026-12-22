@@ -1,4 +1,4 @@
-import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
+import {el,btn,labels,order,titles,templates,visibleTemplateIds,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,coverFonts,coverTypeOf,airyFadeDepthOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
 import {imageFileWithMeta,checkSlugApi} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples,quizSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
@@ -6,6 +6,10 @@ import {EMOJI_QUICK,cleanEmoji,STICKERS,stickerKeys,stickerImage,selectedSticker
 let coverStyleTab='name';
 let coverStyleOpen=false;
 let galleryFitIdx=-1;
+const GAL_MAX=30;
+const GAL_UPLOAD_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>';
+const GAL_DRAG_SVG='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
+const GAL_TRASH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 4h5a1 1 0 0 1 1 1v2h-7V5a1 1 0 0 1 1-1Z"/><path d="M6.5 7l.8 11.4A1.6 1.6 0 0 0 8.9 20h6.2a1.6 1.6 0 0 0 1.6-1.6L17.5 7"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>';
 export function panel(id,s,act){
  const box=el('div',{class:'panel'}), add=(...nodes)=>box.append(...nodes.filter(n=>n!=null&&n!==false));
  const change=(k,v,refresh=false)=>act.patch({[k]:v},refresh);
@@ -37,10 +41,10 @@ export function panel(id,s,act){
   });
   return zone;
  }
- async function processImageFiles(files,multiple=false,existingCount=0){
+ async function processImageFiles(files,multiple=false,existingCount=0,maxCount=40){
   const picked=multiple?files:files.slice(0,1);
   if(!picked.length)return [];
-  if(multiple&&picked.length+existingCount>40)throw Error('사진은 40장까지 넣을 수 있어요.');
+  if(multiple&&picked.length+existingCount>maxCount)throw Error(`사진은 ${maxCount}장까지 넣을 수 있어요.`);
   const images=[],low=[];
   for(const f of picked){
    const res=await imageFileWithMeta(f);
@@ -116,44 +120,94 @@ export function panel(id,s,act){
    handle.addEventListener('pointercancel',onUp);
   });
  }
- function bindGalleryDrag(item,grid,index,move){
-  item.addEventListener('pointerdown',e=>{
+ function bindGalleryDrag(handle,item,grid,index,move,dragState){
+  const clearAll=()=>grid.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(n=>n.classList.remove('drop-before','drop-after','dragging'));
+  const startHtml5=e=>{
+   if(e.target?.closest?.('.gal-del,.gal-focus')){e.preventDefault();return}
+   dragState.from=index;
+   if(e.dataTransfer){
+    e.dataTransfer.effectAllowed='move';
+    try{e.dataTransfer.setData('text/plain',String(index))}catch{}
+   }
+   item.classList.add('dragging');
+  };
+  handle.addEventListener('dragstart',startHtml5);
+  item.addEventListener('dragstart',startHtml5);
+  item.addEventListener('dragover',e=>{
+   e.preventDefault();
+   if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+   grid.querySelectorAll('.drop-before,.drop-after').forEach(n=>n.classList.remove('drop-before','drop-after'));
+   const from=dragState.from;
+   if(from>=0&&from!==index)item.classList.add(from<index?'drop-after':'drop-before');
+  });
+  item.addEventListener('dragleave',e=>{
+   if(!item.contains(e.relatedTarget))item.classList.remove('drop-before','drop-after');
+  });
+  item.addEventListener('drop',e=>{
+   e.preventDefault();e.stopPropagation();
+   let from=dragState.from;
+   if(from<0&&e.dataTransfer){
+    const raw=e.dataTransfer.getData('text/plain');
+    if(/^\d+$/.test(raw))from=Number(raw);
+   }
+   clearAll();dragState.from=-1;
+   if(Number.isInteger(from)&&from>=0&&from!==index)move(from,index);
+  });
+  const endHtml5=()=>{clearAll();dragState.from=-1};
+  handle.addEventListener('dragend',endHtml5);
+  item.addEventListener('dragend',endHtml5);
+  handle.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+  handle.addEventListener('keydown',e=>{
+   if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();if(index>0)move(index,index-1)}
+   else if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();if(index<act.state().gallery.length-1)move(index,index+1)}
+  });
+  handle.addEventListener('pointerdown',e=>{
    if(e.button!=null&&e.button!==0)return;
-   if(e.target.closest('button'))return;
-   const startX=e.clientX,startY=e.clientY;let drag=false,over=null,place='before';
-   const clear=()=>grid.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(n=>n.classList.remove('drop-before','drop-after','dragging'));
+   e.stopPropagation();
+   const isTouch=e.pointerType&&e.pointerType!=='mouse';
+   if(isTouch)e.preventDefault();
+   const startX=e.clientX,startY=e.clientY;
+   let dragging=false,over=null;
    const mark=ev=>{
     grid.querySelectorAll('.drop-before,.drop-after').forEach(n=>n.classList.remove('drop-before','drop-after'));
     const hit=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('.gal-item');
     if(!hit||hit===item||!grid.contains(hit)){over=null;return}
-    const box=hit.getBoundingClientRect();
-    place=ev.clientX<box.left+box.width/2?'before':'after';
-    hit.classList.add(place==='before'?'drop-before':'drop-after');
+    const targetIdx=Number(hit.dataset.i);
+    hit.classList.add(index<targetIdx?'drop-after':'drop-before');
     over=hit;
    };
+   const detach=()=>{
+    handle.removeEventListener('pointermove',onMove);
+    handle.removeEventListener('pointerup',onUp);
+    handle.removeEventListener('pointercancel',onCancel);
+   };
    const onMove=ev=>{
-    if(!drag){
-     if(Math.hypot(ev.clientX-startX,ev.clientY-startY)<7)return;
-     drag=true;item.classList.add('dragging');item.setPointerCapture(e.pointerId);
+    if(dragState.from>=0){detach();return}
+    if(!dragging){
+     if(!isTouch&&Math.hypot(ev.clientX-startX,ev.clientY-startY)<6)return;
+     dragging=true;item.classList.add('dragging');
+     try{handle.setPointerCapture(e.pointerId)}catch{}
     }
     ev.preventDefault();mark(ev);
    };
-   const onUp=ev=>{
-    item.removeEventListener('pointermove',onMove);
-    item.removeEventListener('pointerup',onUp);
-    item.removeEventListener('pointercancel',onUp);
-    if(!drag)return;
-    try{item.releasePointerCapture(ev.pointerId)}catch{}
-    const target=over,side=place;clear();
-    if(!target)return;
-    const from=index;let to=Number(target.dataset.i);
-    if(side==='after')to+=1;
-    if(from<to)to-=1;
-    if(to!==from)move(from,to);
+   const onCancel=ev=>{
+    detach();
+    if(!dragging)return;
+    try{handle.releasePointerCapture(ev.pointerId)}catch{}
+    clearAll();
    };
-   item.addEventListener('pointermove',onMove);
-   item.addEventListener('pointerup',onUp);
-   item.addEventListener('pointercancel',onUp);
+   const onUp=ev=>{
+    detach();
+    if(!dragging)return;
+    try{handle.releasePointerCapture(ev.pointerId)}catch{}
+    const target=over;clearAll();
+    if(!target)return;
+    const to=Number(target.dataset.i);
+    if(Number.isInteger(to)&&to!==index)move(index,to);
+   };
+   handle.addEventListener('pointermove',onMove);
+   handle.addEventListener('pointerup',onUp);
+   handle.addEventListener('pointercancel',onCancel);
   });
  }
  function photoFitBox(key,title){
@@ -230,7 +284,16 @@ export function panel(id,s,act){
  if(titles[id])add(el('div',{class:'fields'},field(id+'Title','제목','text',titles[id]),field(id+'Sub','부제','text',labels[id])),check(id+'NoTitle','제목 없이'));
  switch(id){
  case 'template':
-  add(el('div',{class:'template-grid'},...templates.map((t,i)=>btn([el('span',{class:'mini n'+i},el('i'),s.groomEn+' & '+s.brideEn),t],()=>{const pr=templatePresets[i];if(pr){const [,accent,paper]=palettes[pr.palette];act.patch({template:i,...pr,accent,paper},true)}else change('template',i,true)},{class:i===s.template?'active':''}))));
+  add(el('div',{class:'template-grid'},...visibleTemplateIds.map(i=>{
+   const t=templates[i];
+   return btn([el('span',{class:'mini n'+i},el('i'),s.groomEn+' & '+s.brideEn),t],()=>{
+    const pr=templatePresets[i];
+    if(pr){
+     const [,pAccent,pPaper]=palettes[pr.palette]||palettes[0];
+     act.patch({template:i,accent:pAccent,paper:pPaper,...pr},true);
+    }else change('template',i,true);
+   },{class:i===s.template?'active':''});
+  })));
   {
    const tpl=Math.max(0,Math.min(templates.length-1,Number(s.template)||0)),key=String(tpl),cur=()=>coverTypeOf(act.state(),tpl);
    const write=(patch,refresh=false)=>{
@@ -258,6 +321,21 @@ export function panel(id,s,act){
     range('글씨 크기','size',COVER_SIZE_MIN,COVER_SIZE_MAX,5,v=>(Number(v)||100)+'%'),
     el('label',{class:'field'},'표지 글꼴',font),
     resetBtn=btn('이 템플릿 기본값으로 초기화',()=>write({x:0,y:0,size:100,font:''},true),{class:'ch-reset',disabled:!dirty()}));
+  }
+  if(Number(s.template)===12){
+   const curFade=airyFadeDepthOf(s);
+   let fadeResetBtn;
+   const fadeOut=el('output',{},curFade+'%');
+   const fadeRange=el('input',{type:'range',min:AIRY_FADE_MIN,max:AIRY_FADE_MAX,step:1,value:curFade,'aria-label':'에어리 그라데이션 깊이',oninput:e=>{
+    const v=Number(e.target.value);
+    fadeOut.textContent=v+'%';
+    change('airyFadeDepth',v);
+    if(fadeResetBtn)fadeResetBtn.disabled=v===AIRY_FADE_DEFAULT;
+   }});
+   add(h('에어리 그라데이션'),
+    el('p',{class:'muted'},'사진 위쪽의 흰색 페이드 깊이를 조절해요. 0%로 두면 그라데이션 없이 사진 전체가 선명하게 보여요.'),
+    el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'에어리 그라데이션 깊이',fadeOut),fadeRange),
+    fadeResetBtn=btn('그라데이션 기본값으로',()=>change('airyFadeDepth',AIRY_FADE_DEFAULT,true),{class:'ch-reset',disabled:curFade===AIRY_FADE_DEFAULT}));
   }
   if(Number(s.template)===11){const labels11={invitation:'Chapter 01 초대',day:'Chapter 02 예식일',gallery:'Chapter 03 갤러리',location:'Chapter 04 오시는 길',guestbook:'Chapter 05 방명록'};
    const setCh=(k,v)=>change('chapterTitles',{...act.state().chapterTitles,[k]:v});
@@ -532,6 +610,7 @@ export function panel(id,s,act){
   const grid=el('div',{class:'thumbs gallery-edit',role:'list'});
   const fitHost=el('div',{class:'gal-fit-host'});
   const itemRefs=[];
+  const dragState={from:-1};
   const syncGridState=()=>{
    const st=act.state();
    itemRefs.forEach(({item,img,focusBtn},i)=>{
@@ -541,6 +620,8 @@ export function panel(id,s,act){
     item.classList.toggle('editing-fit',galleryFitIdx===i);
     focusBtn.classList.toggle('active',galleryFitIdx===i);
     img.style.objectPosition=hasFit?c.x+'% '+c.y+'%':'';
+    img.style.transform=c.z!==100?'scale('+(c.z/100)+')':'';
+    img.style.transformOrigin=hasFit?c.x+'% '+c.y+'%':'';
    });
   };
   const renderFitEditor=()=>{
@@ -601,22 +682,46 @@ export function panel(id,s,act){
   s.gallery.forEach((v,i)=>{
    const curFit=galleryFitOf(s,i);
    const hasFit=curFit.z!==100||curFit.x!==50||curFit.y!==50;
-   const item=el('div',{class:'gal-item'+(hasFit?' has-fit':'')+(galleryFitIdx===i?' editing-fit':''),role:'listitem','data-i':String(i),'aria-label':'갤러리 사진 '+(i+1)+', 끌어서 순서 바꾸기'});
-   const img=el('img',{src:v,alt:'갤러리 사진 '+(i+1),draggable:false,style:hasFit?{objectPosition:curFit.x+'% '+curFit.y+'%'}:null});
-   const focusBtn=btn('초점',e=>{e.preventDefault();e.stopPropagation();galleryFitIdx=galleryFitIdx===i?-1:i;renderFitEditor()},{class:'gal-focus'+(galleryFitIdx===i?' active':''),'aria-label':(i+1)+'번째 사진 크롭 · 초점 조절'});
-   const remove=btn('빼기',e=>{e.preventDefault();e.stopPropagation();removeAt(i)},{class:'gal-del'});
-   const prev=btn('앞',e=>{e.preventDefault();e.stopPropagation();move(i,i-1)},{class:'gal-move',disabled:i===0,'aria-label':(i+1)+'번째 사진을 앞으로'});
-   const next=btn('뒤',e=>{e.preventDefault();e.stopPropagation();move(i,i+1)},{class:'gal-move',disabled:i===s.gallery.length-1,'aria-label':(i+1)+'번째 사진을 뒤로'});
-   item.append(img,el('div',{class:'gal-actions'},prev,next,focusBtn,remove));
+   const item=el('div',{class:'gal-item'+(hasFit?' has-fit':'')+(galleryFitIdx===i?' editing-fit':''),role:'listitem',draggable:'true','data-i':String(i),'aria-label':'갤러리 사진 '+(i+1)});
+   const imgStyle=hasFit?{objectPosition:curFit.x+'% '+curFit.y+'%',...(curFit.z!==100?{transform:'scale('+(curFit.z/100)+')',transformOrigin:curFit.x+'% '+curFit.y+'%'}:{})}:null;
+   const img=el('img',{class:'gal-img',src:v,alt:'갤러리 사진 '+(i+1),draggable:false,style:imgStyle});
+   const dragHandle=el('button',{type:'button',class:'gal-drag',draggable:'true','aria-label':(i+1)+'번째 사진 순서 바꾸기',title:'끌어서 순서 바꾸기'});
+   dragHandle.innerHTML=GAL_DRAG_SVG;
+   const remove=btn('',e=>{e.preventDefault();e.stopPropagation();removeAt(i)},{class:'gal-del','aria-label':(i+1)+'번째 사진 삭제',title:'사진 삭제'});
+   remove.innerHTML=GAL_TRASH_SVG;
+   const toggleFit=e=>{e.preventDefault();e.stopPropagation();galleryFitIdx=galleryFitIdx===i?-1:i;renderFitEditor()};
+   const focusBtn=btn('편집',toggleFit,{class:'gal-focus'+(galleryFitIdx===i?' active':''),'aria-label':(i+1)+'번째 사진 크롭 · 초점 조절'});
+   item.addEventListener('click',e=>{
+    if(e.target.closest('.gal-drag,.gal-del,.gal-focus'))return;
+    galleryFitIdx=galleryFitIdx===i?-1:i;renderFitEditor();
+   });
+   item.append(img,el('div',{class:'gal-overlay'},dragHandle,remove,focusBtn));
    itemRefs.push({item,img,focusBtn});
-   bindGalleryDrag(item,grid,i,move);
+   bindGalleryDrag(dragHandle,item,grid,i,move,dragState);
    grid.append(item);
   });
   renderFitEditor();
+  const handleGalleryUpload=async files=>{
+   try{
+    const cur=Array.isArray(act.state().gallery)?act.state().gallery:[];
+    const images=await processImageFiles(files,true,cur.length,GAL_MAX);
+    if(images.length)change('gallery',[...cur,...images],true);
+   }catch(err){act.toast(err.message)}
+  };
+  const upIcon=el('span',{class:'gal-up-ico','aria-hidden':'true'});
+  upIcon.innerHTML=GAL_UPLOAD_SVG;
+  const dropzone=bindPhotoDrop(el('label',{class:'gal-dropzone dropzone'},
+   el('span',{class:'gal-up-row'},upIcon,el('strong',{class:'gal-up-title'},`사진 추가 (최대 ${GAL_MAX}장)`)),
+   el('small',{class:'gal-up-sub'},`JPG·PNG·WebP · 최소 ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 권장`),
+   el('small',{class:'gal-up-sub2'},'여기로 끌어다 놓아도 돼요'),
+   el('input',{type:'file',accept:'image/*',multiple:true,onchange:async e=>{
+    const files=[...e.target.files];if(!files.length)return;
+    try{await handleGalleryUpload(files)}finally{e.target.value=''}
+   }})),handleGalleryUpload);
   add(
-   upload('gallery','+ 갤러리 사진',true),
-   el('p',{class:'muted photo-hint'},`최소 ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 이상 권장 · 여러 장을 한꺼번에 끌어다 놓을 수 있어요.`),
-   el('p',{class:'muted'},'사진을 끌어 순서를 바꾸고, 초점 버튼으로 사진마다 크롭 위치를 맞출 수 있어요.'),
+   el('div',{class:'gal-head'},el('strong',{class:'gal-count'},`사진 ${s.gallery.length} / ${GAL_MAX}장`)),
+   el('p',{class:'muted gal-guide'},'사진을 누르면 보일 영역·자르기 창이 열려요 · 손잡이(⋮⋮)를 끌면 순서가 바뀌어요 · 휴지통으로 지워요'),
+   dropzone,
    grid,
    fitHost,
    h('갤러리 레이아웃'),
