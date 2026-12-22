@@ -6,7 +6,7 @@ export const components=[
  ['letter','Letter','부모님의 편지'],['day','Calendar','달력'],['gallery','Gallery','갤러리'],['film','Film','영상'],
  ['location','Location','예식장 약도'],['info','Information','안내사항'],['account','With Love','계좌'],
  ['contact','Contact','연락처'],['guests','RSVP','참석 여부'],['guestbook','Guestbook','방명록'],
- ['interview','Interview','사전 인터뷰'],['timeline','Our Story','연애 타임라인'],['together','Together','함께한 시간'],['wreath','Notice','화환 안내'],
+ ['interview','Interview','사전 인터뷰'],['timeline','Our Story','연애 타임라인'],['together','Together','함께한 시간'],['wreath','Notice','화환 안내'],['quiz','Quiz Show','퀴즈쇼'],
  ['snaps','Guest Snap','하객 사진'],['ending','Ending','마지막 인사'],['secondPhoto','Photo 2','사진 한 장 2']
 ];
 export const groups=[
@@ -16,7 +16,7 @@ export const groups=[
 export const sections=[...styleItems,...components,...finishItems];
 export const labels=Object.fromEntries(sections.map(([k,,n])=>[k,n]));
 export const order=components.filter(([k])=>k!=='secondPhoto').map(([k])=>k);
-export const titles={day:'Wedding day',gallery:'Photo book',couple:'Groom & Bride',letter:'Letter of Blessing',location:'Location',info:'Information',account:'With love',contact:'Contact',guests:'RSVP',guestbook:'Guestbook',childhood:'Our Childhood',ending:'Thank you',interview:'Interview',timeline:'Our Story',together:'Together',wreath:'Notice'};
+export const titles={day:'Wedding day',gallery:'Photo book',couple:'Groom & Bride',letter:'Letter of Blessing',location:'Location',info:'Information',account:'With love',contact:'Contact',guests:'RSVP',guestbook:'Guestbook',childhood:'Our Childhood',ending:'Thank you',interview:'Interview',timeline:'Our Story',together:'Together',wreath:'Notice',quiz:'Quiz Show'};
 export const bgPics=[['default','기본'],['meadow','나무 울타리 마당'],['wildflower','들꽃 풀밭']];
 export const templates=['액자','카드 액자','모노 필름','초대장','레이스','세이브 더 데이트','매거진','미드나잇','크림 페이퍼','핀스트라이프','씬 스크롤','챕터 스크롤','에어리'];
 // 새 템플릿은 어울리는 색·글씨를 함께 적용(이후 꾸미기에서 자유롭게 바꿀 수 있음)
@@ -34,13 +34,13 @@ export const defaultState=()=>({
  openingType:'없음',openingTone:'#1c1a19',openingText:'',openingTextColor:'',openingFontSize:34,openingSpeed:1,openingDuration:2.9,particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
  coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
- interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
+ interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',quiz:[],quizResults:{high:'',mid:'',low:''},
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,guestbookPassword:'',guestbookHasAdmin:false,
  rsvpSheet:false,rsvpMeal:true,rsvpBus:false,rsvpDeadline:'',rsvpCompanionName:false,rsvpCompanionCount:false,rsvpMealSplit:false,rsvpShuttle:false,rsvpReception:false,rsvpAfterparty:false,rsvpQuestions:[],rsvpOrder:['attend','side','guests','companion','meal','shuttle','bus','reception','afterparty'],
  musicAutoplay:false,audioName:'',
  shareSlug:'',shareRatio:'기본',sharePosX:50,sharePosY:50,shareRendered:'',
  dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
- order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath'],pinned:['cover'],sectionColors:{},sectionType:{},coverType:{},photoFit:{},infoStyle:{},gallery:[],galleryLayout:'모아보기',galleryLightbox:true,galleryProtect:false,galleryFit:{},
+ order:[...order],hidden:['film','snaps','childhood','interview','timeline','together','wreath','quiz'],pinned:['cover'],sectionColors:{},sectionType:{},coverType:{},photoFit:{},infoStyle:{},gallery:[],galleryLayout:'모아보기',galleryLightbox:true,galleryProtect:false,galleryFit:{},
  invitationStyle:'기본',invitationAlign:'가운데',parentsLayout:'기본',nameColors:{},
  multiDay:false,extraDays:[],hideTime:false,mapOffsetX:0,mapOffsetY:0,calendarStyle:'기본형',calendarLang:'',
  accounts:[],directions:[],infoItems:[],questions:[],guestbook:true,rsvp:true,thanksAfter:false,
@@ -158,6 +158,7 @@ export function normalizeState(data={}){
  const hidden=Array.isArray(data.hidden)?[...data.hidden]:[...base.hidden];
  if(!data.order?.includes('childhood')&&!hidden.includes('childhood'))hidden.push('childhood');
  for(const k of ['interview','timeline','together','wreath'])if(Array.isArray(data.order)&&!data.order.includes(k)&&!hidden.includes(k))hidden.push(k);
+ if(!data.order?.includes('quiz')&&!hidden.includes('quiz'))hidden.push('quiz');
  if(!data.order?.includes('guestbook')&&data.guestbook===false&&!hidden.includes('guestbook'))hidden.push('guestbook');
  s.hidden=hidden;
  s.pinned=Array.isArray(data.pinned)?data.pinned.filter(k=>list.includes(k)):['cover'];
@@ -224,6 +225,8 @@ export function normalizeState(data={}){
  s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
  if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
  else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];
+ s.quiz=cleanQuizItems(data.quiz);
+ s.quizResults=cleanQuizResults(data.quizResults);
  return s;
 }
 export const COVER_AREAS=['name','date','venue'];
@@ -791,4 +794,122 @@ export function normalizeAudioDataUrl(dataUrl,fileName=''){
  const ext=(String(fileName||'').toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
  const mapped={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',wav:'audio/wav',webm:'audio/webm',flac:'audio/flac'}[ext];
  return mapped?`data:${mapped};base64,${m[2]}`:raw;
+}
+// ── 묶음 4: 퀴즈쇼 (커플 퀴즈) ──
+export const QUIZ_MAX_ITEMS=15;
+export const QUIZ_MIN_OPTIONS=2;
+export const QUIZ_MAX_OPTIONS=4;
+export const QUIZ_QUESTION_MAX=120;
+export const QUIZ_OPTION_MAX=60;
+export const QUIZ_EXPLANATION_MAX=160;
+export const QUIZ_RESULT_MSG_MAX=160;
+export const DEFAULT_QUIZ_RESULTS={
+ ko:{
+  high:'두 사람을 정말 잘 알고 계시네요! 최고의 하객으로 임명합니다 💐',
+  mid:'꽤 잘 아시네요! 결혼식 날 반갑게 인사해요 😊',
+  low:'괜찮아요! 오늘 결혼식에서 두 사람을 더 알아가 봐요 💌'
+ },
+ en:{
+  high:'You know us so well! Best guest award goes to you 💐',
+  mid:'Pretty close! We cannot wait to celebrate with you 😊',
+  low:'No worries! Come get to know us even better at the wedding 💌'
+ }
+};
+export const DEFAULT_QUIZ_SAMPLES=[
+ {
+  question:'두 사람이 처음 만난 계절은 언제일까요?',
+  options:['따뜻한 봄','푸른 여름','선선한 가을','포근한 겨울'],
+  answer:0,
+  explanation:'벚꽃이 흩날리던 봄날에 처음 인연이 시작되었어요.'
+ },
+ {
+  question:'두 사람이 함께 가장 자주 즐기는 데이트는?',
+  options:['맛집 탐방','영화 보기','산책과 카페','여행 떠나기'],
+  answer:2,
+  explanation:'주말마다 동네를 걸으며 커피 한 잔 나누는 시간을 가장 좋아해요.'
+ },
+ {
+  question:'먼저 고백한 사람은 누구일까요?',
+  options:['신랑','신부','동시에'],
+  answer:0,
+  explanation:'긴장된 마음으로 신랑이 먼저 진심을 전했어요.'
+ }
+];
+export function cleanQuizItems(raw){
+ if(!Array.isArray(raw))return [];
+ const out=[];
+ for(const item of raw){
+  if(!item||typeof item!=='object'||Array.isArray(item))continue;
+  const question=typeof item.question==='string'?item.question.replace(/[\r\n]+/g,' ').slice(0,QUIZ_QUESTION_MAX):'';
+  const rawOpts=Array.isArray(item.options)?item.options:[];
+  const options=rawOpts.slice(0,QUIZ_MAX_OPTIONS).map(o=>String(o??'').replace(/[\r\n]+/g,' ').slice(0,QUIZ_OPTION_MAX));
+  while(options.length<QUIZ_MIN_OPTIONS)options.push('');
+  const answer=clampInt(item.answer,0,options.length-1,0);
+  const explanation=typeof item.explanation==='string'?item.explanation.replace(/\r\n?/g,'\n').slice(0,QUIZ_EXPLANATION_MAX):'';
+  out.push({question,options,answer,explanation});
+  if(out.length>=QUIZ_MAX_ITEMS)break;
+ }
+ return out;
+}
+export function cleanQuizResults(raw){
+ const src=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+ const clean=k=>typeof src[k]==='string'?src[k].replace(/\r\n?/g,'\n').slice(0,QUIZ_RESULT_MSG_MAX):'';
+ return {high:clean('high'),mid:clean('mid'),low:clean('low')};
+}
+export function playableQuizItems(raw){
+ const cleaned=cleanQuizItems(raw);
+ const out=[];
+ for(const item of cleaned){
+  const question=item.question.trim();
+  if(!question)continue;
+  const kept=[];
+  item.options.forEach((opt,origIdx)=>{
+   const text=opt.trim();
+   if(text)kept.push({text,origIdx});
+  });
+  if(kept.length<QUIZ_MIN_OPTIONS)continue;
+  const mappedAnswer=kept.findIndex(k=>k.origIdx===item.answer);
+  out.push({
+   question,
+   options:kept.map(k=>k.text),
+   answer:mappedAnswer>=0?mappedAnswer:0,
+   explanation:item.explanation.trim()
+  });
+ }
+ return out;
+}
+export function moveQuizItem(list,from,to){
+ return moveGalleryItem(list,from,to);
+}
+export function quizResultTier(score,total){
+ const t=Number(total);
+ if(!Number.isFinite(t)||t<=0)return 'low';
+ const s=Math.max(0,Math.min(t,Number(score)||0));
+ const ratio=s/t;
+ if(ratio>=0.8)return 'high';
+ if(ratio>=0.4)return 'mid';
+ return 'low';
+}
+export function quizResultMessage(score,total,customResults,lang='ko'){
+ const tier=quizResultTier(score,total);
+ const custom=cleanQuizResults(customResults)[tier].trim();
+ if(custom)return custom;
+ const dict=DEFAULT_QUIZ_RESULTS[lang==='en'?'en':'ko'];
+ return dict[tier];
+}
+export function gradeQuiz(questions,selections,customResults,lang='ko'){
+ const items=playableQuizItems(questions);
+ const total=items.length;
+ const details=items.map((q,i)=>{
+  const rawSel=Array.isArray(selections)?selections[i]:null;
+  const n=rawSel===null||rawSel===undefined||rawSel===''?NaN:Number(rawSel);
+  const selected=Number.isInteger(n)&&n>=0&&n<q.options.length?n:-1;
+  const correct=selected===q.answer;
+  return {index:i,selected,answer:q.answer,correct};
+ });
+ const score=details.filter(d=>d.correct).length;
+ const percent=total>0?Math.round((score/total)*100):0;
+ const tier=quizResultTier(score,total);
+ const message=quizResultMessage(score,total,customResults,lang);
+ return {score,total,percent,tier,message,details};
 }

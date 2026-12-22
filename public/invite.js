@@ -1,4 +1,4 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed} from './model.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed,playableQuizItems,gradeQuiz,DEFAULT_QUIZ_SAMPLES} from './model.js';
 import {applyInfoStyle,applySectionType,applyCoverTextStyle} from './typography.js';
 import {langOf,tr} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
@@ -299,6 +299,99 @@ export function invitation(s0,actions,publicView=false,opening=false){
   if(typeof ResizeObserver!=='undefined'){const ro=new ResizeObserver(()=>{if(wrap.isConnected)sync();else ro.disconnect()});requestAnimationFrame(()=>slides.forEach(sl=>ro.observe(sl)))}
   return block('wreath',wrap);
  }
+ function quizBlock(){
+  const customItems=playableQuizItems(s.quiz);
+  const isSample=!customItems.length&&!publicView;
+  const items=customItems.length?customItems:(publicView?[]:DEFAULT_QUIZ_SAMPLES);
+  if(!items.length){
+   return block('quiz',el('div',{class:'quiz-card quiz-empty'},el('p',{},T('아직 등록된 퀴즈가 없어요.'))));
+  }
+  const letters=['A','B','C','D'];
+  let step=0,finished=false;
+  let selections=new Array(items.length).fill(null);
+  const wrap=el('div',{class:'quiz-card'+(isSample?' is-sample':''),'data-quiz':''});
+  function paint(){
+   const sampleTag=isSample?el('p',{class:'quiz-sample-tag'},lang==='en'?'Sample quiz · Add your own questions in the editor':'예시 퀴즈 · 왼쪽 패널에서 질문을 직접 편집해 보세요'):null;
+   if(finished){
+    const res=gradeQuiz(items,selections,s.quizResults,lang);
+    const scoreSub=lang==='en'
+     ?`${res.percent}% · ${res.score} of ${res.total} correct`
+     :`${res.percent}점 · ${res.total}문제 중 ${res.score}문제 정답`;
+    const review=el('ol',{class:'quiz-review'},...items.map((q,i)=>{
+     const d=res.details[i];
+     return el('li',{class:d.correct?'ok':'no'},
+      el('span',{class:'quiz-rev-mark','aria-label':d.correct?T('정답'):T('아쉬워요!')},d.correct?'✓':'✕'),
+      el('div',{class:'quiz-rev-body'},
+       el('b',{},`Q${i+1}. ${q.question}`),
+       el('small',{},`${T('정답')}: ${q.options[q.answer]}`)));
+    }));
+    wrap.replaceChildren(...[
+     sampleTag,
+     el('div',{class:'quiz-result'},
+      el('small',{class:'quiz-res-kicker'},T('퀴즈 결과')),
+      el('div',{class:'quiz-score'},el('b',{},String(res.score)),el('span',{},'/ '+res.total)),
+      el('p',{class:'quiz-score-sub'},scoreSub),
+      el('div',{class:'quiz-bar'},el('span',{style:{width:res.percent+'%'}})),
+      el('p',{class:'quiz-res-msg'},res.message),
+      review,
+      btn(T('다시 풀기'),e=>{e.stopPropagation();step=0;finished=false;selections=new Array(items.length).fill(null);paint()},{class:'chip quiz-retry'}))
+    ].filter(Boolean));
+    return;
+   }
+   const q=items[step];
+   const picked=selections[step];
+   const answered=picked!==null;
+   const isCorrect=answered&&picked===q.answer;
+   const pct=Math.round(((step+(answered?1:0))/items.length)*100);
+   const head=el('div',{class:'quiz-head'},
+    el('span',{class:'quiz-step'},`Q${step+1} / ${items.length}`),
+    el('div',{class:'quiz-dots','aria-hidden':'true'},...items.map((_,idx)=>{
+     const sel=selections[idx];
+     const cls=idx===step?'cur':sel===null?'':sel===items[idx].answer?'ok':'no';
+     return el('i',{class:cls});
+    })));
+   const opts=el('div',{class:'quiz-options',role:'group','aria-label':q.question},...q.options.map((opt,oi)=>{
+    let cls='quiz-opt';
+    let mark='';
+    if(answered){
+     if(oi===q.answer){cls+=' is-correct';mark='✓'}
+     else if(oi===picked){cls+=' is-wrong';mark='✕'}
+     else cls+=' is-dim';
+    }
+    return btn([
+     el('span',{class:'quiz-opt-key'},letters[oi]||String(oi+1)),
+     el('span',{class:'quiz-opt-txt'},opt),
+     mark&&el('span',{class:'quiz-opt-tag','aria-hidden':'true'},mark)
+    ],e=>{
+     e.stopPropagation();
+     if(selections[step]!==null)return;
+     selections[step]=oi;
+     paint();
+    },{class:cls,disabled:answered,'aria-pressed':String(picked===oi)});
+   }));
+   const feedback=answered?el('div',{class:'quiz-feedback '+(isCorrect?'ok':'no'),role:'status','aria-live':'polite'},
+    el('strong',{},isCorrect?T('정답이에요!'):(lang==='en'?`Not quite! The answer is "${q.options[q.answer]}".`:`아쉬워요! 정답은 '${q.options[q.answer]}'이에요.`)),
+    q.explanation&&el('p',{},q.explanation)):null;
+   const isLast=step>=items.length-1;
+   const nextBtn=answered?btn(isLast?T('결과 보기'):T('다음 문제')+' ›',e=>{
+    e.stopPropagation();
+    if(isLast)finished=true;
+    else step+=1;
+    paint();
+   },{class:'chip quiz-next'}):null;
+   wrap.replaceChildren(...[
+    sampleTag,
+    head,
+    el('div',{class:'quiz-bar'},el('span',{style:{width:pct+'%'}})),
+    el('h3',{class:'quiz-q'},q.question),
+    opts,
+    feedback,
+    nextBtn
+   ].filter(Boolean));
+  }
+  paint();
+  return block('quiz',wrap);
+ }
  const content={
   cover:makeCover,
   fullPhoto:()=>block('fullPhoto',photo(s.fullPhoto,'사진','fullPhoto'),p(s.photoCaption)),
@@ -388,6 +481,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   timeline:()=>block('timeline',el('ol',{class:'timeline-list'},...(s.timeline.length?s.timeline:[{date:'2021-05-01',title:'처음 만난 날',body:'친구의 소개로'},{date:'2026-10-03',title:'프러포즈',body:''}]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>{const date=String(x.date||'').slice(0,7).replace('-','. ').trim(),title=String(x.title||'').trim(),body=String(x.body||'').trim();const pic=typeof x.photo==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo)?x.photo:'';return {date,title,body,pic}}).filter(x=>x.date||x.title||x.body||x.pic).map(x=>el('li',{class:x.pic?'has-photo':''},x.date&&el('time',{},x.date),x.title&&el('b',{},x.title),x.body&&el('p',{},x.body),x.pic&&el('figure',{class:'tl-photo'},el('img',{src:x.pic,alt:x.title||'타임라인 사진',loading:'lazy',decoding:'async'})))))),
   together:()=>block('together',togetherLine(true)),
   wreath:()=>noticeBlock(),
+  quiz:()=>quizBlock(),
  };
  const thanks=s.thanksAfter&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
  if(thanks&&publicView)root.append(el('section',{class:'block'},el('h2',{},'Thank you'),p(s.thanks)));

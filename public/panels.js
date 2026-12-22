@@ -1,6 +1,6 @@
-import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed} from './model.js';
+import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
 import {imageFileWithMeta,checkSlugApi} from './store.js';
-import {greetingSamples,noticeSamples,interviewSamples,wreathSamples} from './samples.js';
+import {greetingSamples,noticeSamples,interviewSamples,wreathSamples,quizSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
 import {EMOJI_QUICK,cleanEmoji,STICKERS,stickerKeys,stickerImage,selectedSticker,selectSticker} from './stickers.js';
 let coverStyleTab='name';
@@ -753,6 +753,99 @@ case 'wreath':{
      btn('항목 빼기',()=>change(k,items().filter((_,j)=>i!==j),true)))),
     btn('+ 더하기',()=>change(k,[...items(),{tab:'',photo:'',body:''}],true))));
    break}
+ case 'quiz':{
+  const items=()=>cleanQuizItems(act.state().quiz);
+  const current=cleanQuizItems(s.quiz);
+  const setItems=(next,refresh=false)=>change('quiz',next,refresh);
+  const updItem=(i,patchObj,refresh=false)=>{
+   const next=items().map((x,j)=>j===i?{...x,...patchObj}:x);
+   setItems(next,refresh);
+  };
+  const moveQ=(from,to)=>{
+   const cur=items();
+   const next=moveQuizItem(cur,from,to);
+   if(next!==cur)setItems(next,true);
+  };
+  const delQ=i=>setItems(items().filter((_,j)=>j!==i),true);
+  const addQ=()=>{
+   const cur=items();if(cur.length>=QUIZ_MAX_ITEMS)return;
+   setItems([...cur,{question:'',options:['',''],answer:0,explanation:''}],true);
+  };
+  const listWrap=el('div',{class:'info-edit quiz-edit-list'});
+  current.forEach((it,i)=>{
+   const card=el('div',{class:'info-card quiz-q-card','data-i':String(i)});
+   const handle=btn('⋮⋮',null,{class:'drag-handle info-handle','aria-label':(i+1)+'번 질문 순서 바꾸기',title:'끌어서 순서를 바꿔요'});
+   const head=el('div',{class:'info-card-head quiz-card-head'},
+    handle,
+    el('strong',{class:'quiz-q-num'},'Q'+(i+1)),
+    el('div',{class:'quiz-card-acts'},
+     btn('↑',()=>moveQ(i,i-1),{class:'mini-reset',disabled:i===0,'aria-label':'위로 이동',title:'위로 이동'}),
+     btn('↓',()=>moveQ(i,i+1),{class:'mini-reset',disabled:i===current.length-1,'aria-label':'아래로 이동',title:'아래로 이동'}),
+     btn('삭제',()=>delQ(i),{class:'mini-reset'})));
+   const optRows=it.options.map((opt,oi)=>{
+    const isAns=it.answer===oi;
+    const pickAns=()=>updItem(i,{answer:oi},true);
+    const delOpt=()=>{
+     const cur=items()[i];
+     if(!cur||cur.options.length<=QUIZ_MIN_OPTIONS)return;
+     const nextOpts=cur.options.filter((_,k)=>k!==oi);
+     let nextAns=cur.answer;
+     if(oi<nextAns)nextAns-=1;
+     else if(oi===nextAns)nextAns=Math.min(nextAns,nextOpts.length-1);
+     updItem(i,{options:nextOpts,answer:Math.max(0,nextAns)},true);
+    };
+    return el('div',{class:'quiz-opt-row'+(isAns?' is-ans':'')},
+     btn(isAns?'✓ 정답':'정답',pickAns,{class:'quiz-ans-btn'+(isAns?' active':''),'aria-pressed':String(isAns),'aria-label':`${i+1}번 문제 ${oi+1}번 보기를 정답으로 선택`}),
+     el('input',{type:'text',maxlength:QUIZ_OPTION_MAX,value:opt||'',placeholder:(oi+1)+'번 보기','aria-label':`${i+1}번 문제 ${oi+1}번 보기`,oninput:e=>{
+      const cur=items()[i];if(!cur)return;
+      const nextOpts=cur.options.map((v,k)=>k===oi?e.target.value:v);
+      updItem(i,{options:nextOpts},false);
+     }}),
+     btn('×',delOpt,{class:'quiz-opt-del',disabled:it.options.length<=QUIZ_MIN_OPTIONS,'aria-label':`${i+1}번 문제 ${oi+1}번 보기 삭제`,title:it.options.length<=QUIZ_MIN_OPTIONS?'보기는 최소 2개 필요해요':'보기 삭제'}));
+   });
+   const addOpt=btn('+ 보기 추가',()=>{
+    const cur=items()[i];if(!cur||cur.options.length>=QUIZ_MAX_OPTIONS)return;
+    updItem(i,{options:[...cur.options,'']},true);
+   },{class:'mini-reset quiz-add-opt',disabled:it.options.length>=QUIZ_MAX_OPTIONS});
+   card.append(
+    head,
+    el('label',{class:'field'},'질문',el('input',{type:'text',maxlength:QUIZ_QUESTION_MAX,value:it.question||'',placeholder:'예: 두 사람이 처음 만난 계절은?',oninput:e=>updItem(i,{question:e.target.value},false)})),
+    el('div',{class:'quiz-opts-edit'},
+     el('div',{class:'quiz-opts-head'},el('small',{class:'muted'},'보기 (2~4개) · 정답 버튼을 눌러 지정해요'),addOpt),
+     ...optRows),
+    el('label',{class:'field'},'정답 해설 (선택)',el('input',{type:'text',maxlength:QUIZ_EXPLANATION_MAX,value:it.explanation||'',placeholder:'정답 확인 후 보여 줄 짧은 한마디',oninput:e=>updItem(i,{explanation:e.target.value},false)})));
+   bindInfoDrag(handle,card,listWrap,i,moveQ);
+   listWrap.append(card);
+  });
+  const resCur=()=>cleanQuizResults(act.state().quizResults);
+  const res0=cleanQuizResults(s.quizResults);
+  const hasCustomRes=Boolean(res0.high.trim()||res0.mid.trim()||res0.low.trim());
+  const resBadge=el('i',{class:'ty-on',hidden:!hasCustomRes},'설정됨');
+  let resResetBtn;
+  const syncRes=()=>{
+   const r=resCur();
+   const on=Boolean(r.high.trim()||r.mid.trim()||r.low.trim());
+   resBadge.hidden=!on;
+   if(resResetBtn)resResetBtn.disabled=!on;
+  };
+  const setRes=(tier,v)=>{
+   change('quizResults',{...resCur(),[tier]:v.slice(0,QUIZ_RESULT_MSG_MAX)},false);
+   syncRes();
+  };
+  const resBox=el('details',{class:'ty-box quiz-results-box',open:hasCustomRes},
+   el('summary',{},'결과 문구 설정 (점수별 메시지)',resBadge),
+   el('p',{class:'muted'},'마지막 점수 화면에 보여 줄 문구예요. 비워 두면 기본 문구가 표시돼요.'),
+   el('label',{class:'field'},'높은 점수 (80% 이상)',el('textarea',{rows:2,maxlength:QUIZ_RESULT_MSG_MAX,value:res0.high,placeholder:DEFAULT_QUIZ_RESULTS.ko.high,oninput:e=>setRes('high',e.target.value)})),
+   el('label',{class:'field'},'중간 점수 (40% ~ 79%)',el('textarea',{rows:2,maxlength:QUIZ_RESULT_MSG_MAX,value:res0.mid,placeholder:DEFAULT_QUIZ_RESULTS.ko.mid,oninput:e=>setRes('mid',e.target.value)})),
+   el('label',{class:'field'},'낮은 점수 (40% 미만)',el('textarea',{rows:2,maxlength:QUIZ_RESULT_MSG_MAX,value:res0.low,placeholder:DEFAULT_QUIZ_RESULTS.ko.low,oninput:e=>setRes('low',e.target.value)})),
+   resResetBtn=btn('결과 문구 초기화',()=>change('quizResults',{high:'',mid:'',low:''},true),{class:'ty-reset',disabled:!hasCustomRes}));
+  add(
+   el('p',{class:'muted'},'하객이 두 사람에 대한 퀴즈를 한 문제씩 풀고 점수를 확인할 수 있어요. 왼쪽 손잡이(⋮⋮)나 화살표로 질문 순서를 바꿀 수 있어요.'),
+   samples('샘플 퀴즈',Object.keys(quizSamples),n=>setItems(quizSamples[n].map(x=>({...x,options:[...x.options]})),true)),
+   current.length?listWrap:el('p',{class:'muted quiz-edit-empty'},'아직 추가된 질문이 없어요. 샘플 퀴즈를 불러오거나 아래 버튼으로 질문을 추가해 보세요.'),
+   btn('+ 질문 추가하기',addQ,{disabled:current.length>=QUIZ_MAX_ITEMS}),
+   resBox);
+  break;}
  case 'account':{
   const list=()=>act.state().accounts||[];
   const saveRows=(i,rows,refresh=false)=>change('accounts',list().map((x,j)=>i===j?{...x,body:formatAccountBody(rows)}:x),refresh);

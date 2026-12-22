@@ -18,6 +18,7 @@ const GUEST_FIELDS = {
   gallery: ['gallery', 'galleryFit'], fullPhoto: ['fullPhoto', 'photoCaption'], secondPhoto: ['secondPhoto', 'secondCaption'], film: ['filmUrl'],
   ending: ['ending', 'endingPhoto'], childhood: ['gChildPhoto', 'bChildPhoto', 'gChildCaption', 'bChildCaption'],
   guestbook: ['dogPhoto'], interview: ['interview'], timeline: ['timeline'], together: ['togetherStart'], wreath: ['wreathMessage'],
+  quiz: ['quiz', 'quizResults'],
   day: ['extraDays'],
 };
 
