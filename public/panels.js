@@ -218,10 +218,12 @@ export function panel(id,s,act){
    el('p',{class:'muted'},'인사말과 혼주 소개 영역의 이름 색을 각각 지정할 수 있어요. 비워 두면 기본 글자색을 따라요.'),
    el('div',{class:'name-color-grid'},...items.map(([k,label])=>{
     const val=cur()[k]||'';
-    const inp=el('input',{type:'color',value:val||s.accent||'#624141','aria-label':label+' 색상',oninput:e=>{setColor(k,e.target.value);sync()}});
+    let itemReset;
+    const inp=el('input',{type:'color',value:val||s.accent||'#624141','aria-label':label+' 색상',oninput:e=>{setColor(k,e.target.value);if(itemReset)itemReset.disabled=false;sync()}});
+    itemReset=btn('기본',()=>{setColor(k,'',true)},{class:'mini-reset',disabled:!val});
     return el('div',{class:'name-color-item'},
      el('span',{class:'name-color-lbl'},label),
-     el('div',{class:'name-color-ctrl'},inp,btn('기본',()=>{setColor(k,'',true)},{class:'mini-reset',disabled:!val})));
+     el('div',{class:'name-color-ctrl'},inp,itemReset));
    })),
    resetBtn=btn('이름 색상 초기화',()=>change('nameColors',{},true),{class:'ty-reset',disabled:!hasAny}));
  }
@@ -409,8 +411,8 @@ export function panel(id,s,act){
     if(v)b.style.setProperty('--swatch',v);
     return b;
    }));
-   let areaResetBtn;
-   const syncAreaReset=()=>{const next=allStyles();areaBadge.hidden=!Object.keys(next).length;if(areaResetBtn)areaResetBtn.disabled=!Object.keys(next[coverStyleTab]||{}).length};
+   let areaResetBtn,allResetBtn;
+   const syncAreaReset=()=>{const next=allStyles(),any=Object.keys(next).length>0;areaBadge.hidden=!any;if(areaResetBtn)areaResetBtn.disabled=!Object.keys(next[coverStyleTab]||{}).length;if(allResetBtn)allResetBtn.disabled=!any};
    const trackOut=el('output',{},cur.tracking!=null?(cur.tracking/100).toFixed(2)+'em':'전체 설정 따르기');
    const trackRange=el('input',{type:'range',min:COVER_TRACK_MIN,max:COVER_TRACK_MAX,step:1,value:cur.tracking??0,'aria-label':areaLabels[coverStyleTab]+' 영역 자간',oninput:e=>{const v=Number(e.target.value);trackOut.textContent=(v/100).toFixed(2)+'em';writeArea(coverStyleTab,{tracking:v});syncAreaReset()}});
    const leadOut=el('output',{},cur.leading!=null?(cur.leading/100).toFixed(2):'전체 설정 따르기');
@@ -425,7 +427,7 @@ export function panel(id,s,act){
     el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'행간',leadOut),leadRange),
     el('div',{class:'actions'},
      areaResetBtn=btn(areaLabels[coverStyleTab]+' 영역 초기화',()=>{const all={...allStyles()};delete all[coverStyleTab];coverStyleOpen=true;change('coverTextStyle',all,true)},{class:'ty-reset',disabled:!hasCur}),
-     hasAny&&btn('전체 초기화',()=>{coverStyleOpen=true;change('coverTextStyle',{},true)},{class:'ty-reset'})));
+     allResetBtn=btn('전체 초기화',()=>{coverStyleOpen=true;change('coverTextStyle',{},true)},{class:'ty-reset',disabled:!hasAny})));
   };
   renderArea();
   const areaBox=el('details',{class:'ty-box cover-style-box',open:coverStyleOpen||anyAreaCustom},
@@ -887,6 +889,7 @@ case 'wreath':{
    afterparty:{label:'애프터파티 참석',on:Boolean(s.rsvpAfterparty)}
   };
   const orderList=el('div',{class:'rsvp-order-edit'});
+  const orderRowRefs=new Map();
   const moveOrder=(from,to)=>{
    const next=moveGalleryItem(cleanRsvpOrder(act.state().rsvpOrder,qs()),from,to);
    change('rsvpOrder',next,true);
@@ -896,8 +899,10 @@ case 'wreath':{
    const info=metaMap[key]||{label:q?.label?.trim()||'직접 만든 질문',on:Boolean(q?.label?.trim()),custom:true};
    const card=el('div',{class:'info-card rsvp-order-row'+(info.on?'':' is-off'),'data-i':String(i)});
    const handle=btn('⋮⋮',null,{class:'drag-handle info-handle','aria-label':info.label+' 순서 바꾸기',title:'끌어서 순서를 바꿔요'});
+   const lblNode=el('span',{class:'rsvp-order-lbl'},info.label);
    const badge=el('small',{class:'rsvp-badge'+(info.on?' on':'')},info.core?'기본':info.custom?'직접 질문':info.on?'켜짐':'꺼짐');
-   card.append(handle,el('span',{class:'rsvp-order-lbl'},info.label),badge);
+   card.append(handle,lblNode,badge);
+   orderRowRefs.set(key,{card,lblNode,badge});
    bindInfoDrag(handle,card,orderList,i,moveOrder);
    orderList.append(card);
   });
@@ -944,7 +949,7 @@ case 'wreath':{
    h('직접 만든 질문'),
    el('p',{class:'muted'},'주관식 또는 선택형 질문을 최대 10개까지 추가할 수 있어요.'),
    el('div',{},...(s.rsvpQuestions||[]).map((q,i)=>el('div',{class:'note rsvp-q-card'},
-    el('label',{class:'field'},'질문 내용',el('input',{type:'text',maxlength:60,placeholder:'예: 알레르기나 요청 사항이 있나요?',value:q.label||'',oninput:e=>updQ(i,{label:e.target.value})})),
+    el('label',{class:'field'},'질문 내용',el('input',{type:'text',maxlength:60,placeholder:'예: 알레르기나 요청 사항이 있나요?',value:q.label||'',oninput:e=>{const v=e.target.value;updQ(i,{label:v});const ref=orderRowRefs.get(q.id);if(ref){const trimmed=v.trim();ref.lblNode.textContent=trimmed||'직접 만든 질문';ref.card.classList.toggle('is-off',!trimmed);ref.badge.classList.toggle('on',Boolean(trimmed))}}})),
     el('div',{class:'choices'},
      btn('주관식',()=>updQ(i,{type:'text'},true),{class:(q.type||'text')==='text'?'active':''}),
      btn('선택형',()=>updQ(i,{type:'choice',options:q.options?.length?q.options:['예','아니오']},true),{class:q.type==='choice'?'active':''})),

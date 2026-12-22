@@ -9,7 +9,10 @@ export function stopMusic(){
 }
 export async function playMusic(s){
  stopMusic();
- if(s.music==='내 음악'&&/^(data:audio\/|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(s.audio||'')){audio=new Audio(s.audio);audio.loop=true;await audio.play();return}
+ if(s.music==='내 음악'){
+  if(!/^(data:audio\/|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(s.audio||''))throw new Error('no-audio');
+  audio=new Audio(s.audio);audio.loop=true;await audio.play();return;
+ }
  const index=tracks.indexOf(s.music);if(index<0)return;
  context=new AudioContext();
  if(context.state==='suspended'){

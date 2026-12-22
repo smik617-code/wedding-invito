@@ -35,6 +35,7 @@ function stickerNode(st,editable){
 // 각 섹션(data-sec) 안에 % 좌표로 배치
 export function placeStickers(root,s,editable){
  for(const st of (Array.isArray(s.stickers)?s.stickers:[]).slice(0,40)){
+  if(!st||typeof st!=='object')continue;
   const host=root.querySelector(`:scope>[data-sec="${CSS.escape(String(st.sec||'cover'))}"]`);if(!host)continue;
   const n=stickerNode(st,editable);if(!n)continue;host.classList.add('st-host');host.append(n);
  }

@@ -14,12 +14,12 @@ export const mapLinks=q=>{const e=encodeURIComponent(q);return {
  google:'https://www.google.com/maps/search/?api=1&query='+e,
  embed:'https://maps.google.com/maps?q='+e+'&hl=ko&z=16&output=embed'}};
 export function locationCard(s,{lang='ko',actions,svg}){
- const en=lang==='en',addr=(s.address||'').trim(),venue=(s.venue||'').trim(),q=addr||venue,L=mapLinks(q);
- const tel=(s.venuePhone||'').replace(/[^0-9+]/g,'');
+ const en=lang==='en',addr=String(s.address||'').trim(),venue=String(s.venue||'').trim(),q=addr||venue,L=mapLinks(q);
+ const tel=String(s.venuePhone||'').replace(/[^0-9+]/g,'');
  const ico=(k,label,href,extra={})=>el('a',{class:'loc-ico',href,'aria-label':label,title:label,...extra},svg('i',I[k]));
  const head=el('div',{class:'loc-head'},
   el('div',{class:'loc-line'},el('h3',{},venue),tel&&ico('phone',en?'Call the venue':'예식장에 전화하기','tel:'+tel)),
-  s.hall&&el('p',{class:'loc-hall'},s.hall),
+  typeof s.hall==='string'&&s.hall&&el('p',{class:'loc-hall'},s.hall),
   addr&&el('div',{class:'loc-line addr'},el('p',{},addr),el('button',{type:'button',class:'loc-ico','aria-label':en?'Copy address':'주소 복사하기',title:en?'Copy address':'주소 복사',onclick:e=>{e.stopPropagation();actions?.copy?.(addr)}},svg('i',I.copy))));
  if(!q)return head;
  const out=[head];

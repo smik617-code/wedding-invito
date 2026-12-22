@@ -56,7 +56,7 @@ export function intro(layer,s,type,tone){
    if(ni.brideFirst)pair.reverse();
    mainNode=el('div',{class:'intro-names'},el('b',{},pair[0]),el('i',{},'&'),el('b',{},pair[1]));
   }
-  const date=el('p',{class:'intro-date'},s.coverDateEn?coverDateText(s):s.date.replaceAll('-','. '));
+  const date=el('p',{class:'intro-date'},s.coverDateEn?coverDateText(s):String(s.date||'').replaceAll('-','. '));
   const kids=type==='커튼'?[el('span',{class:'curtain l'}),el('span',{class:'curtain r'}),el('div',{class:'intro-text'},mainNode,date)]:[el('div',{class:'intro-text'},el('span',{class:'intro-line'}),mainNode,date)];
   const o=overlay(layer,'intro intro-'+(type==='커튼'?'a':'b'),...kids);
   o.style.setProperty('--tone',tc);
@@ -129,7 +129,7 @@ export async function mountExtras(root,s,{publicView=false,lang='ko',preview=nul
   const L=q.get('letter')&&decodeLetter(q.get('letter'));if(L)queue.push({letter:L});
   if(s.openingType!=='없음')queue.push({opening:1});
   if(s.dayAuto!==false&&(todayKST()===s.date||q.get('day')==='1'))queue.push({day:1});
-  if(s.rsvpSheet&&s.rsvp&&!s.hidden.includes('guests')&&!isRsvpDeadlinePassed(s.rsvpDeadline)&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
+  if(s.rsvpSheet&&s.rsvp&&!(Array.isArray(s.hidden)&&s.hidden.includes('guests'))&&!isRsvpDeadlinePassed(s.rsvpDeadline)&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
  }
  for(const step of queue){
   if(step.letter)await letterOverlay(layer,s,step.letter,lang);

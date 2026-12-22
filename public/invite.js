@@ -7,7 +7,7 @@ import {locationCard} from './location.js';
 const svgSpan=(cls,html)=>{const n=el('span',{class:cls,'aria-hidden':'true'});n.innerHTML=html;return n};
 const MUM='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2">'+[0,45,90,135].map(r=>`<ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r} 12 11)"/><ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r+180} 12 11)"/>`).join('')+'<circle cx="12" cy="11" r="1.8"/></g></svg>';
 const mum=()=>{const n=el('span',{class:'mum',role:'img','aria-label':'고인'});n.innerHTML=MUM;return n};
-const photoSrc=src=>/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(src||'');
+const photoSrc=src=>typeof src==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(src);
 const blank=(label='사진')=>el('span',{class:'blank',role:'img','aria-label':label},el('i',{class:'pic-icon','aria-hidden':'true'}),el('small',{},label));
 let noticeMemory=0;
 export function invitation(s0,actions,publicView=false,opening=false){
@@ -36,17 +36,21 @@ export function invitation(s0,actions,publicView=false,opening=false){
   root.style.setProperty('--bg-grad-dir',gDir);
  }
  root.style.setProperty('--english',fonts[s.font]||fonts['필기체']);root.style.setProperty('--bodyfont',bodyFonts[s.bodyFont]||bodyFonts['명조']);
- root.style.setProperty('--type',Math.max(25,Math.min(75,s.size))+'px');root.style.setProperty('--bodytype',Math.round(Math.max(12,Math.min(25,s.bodySize))*({'크게':1.15,'더 크게':1.3}[s.textScale]||1))+'px');
+ root.style.setProperty('--type',Math.max(25,Math.min(75,Number(s.size)||47))+'px');root.style.setProperty('--bodytype',Math.round(Math.max(12,Math.min(25,Number(s.bodySize)||15))*({'크게':1.15,'더 크게':1.3}[s.textScale]||1))+'px');
  root.style.setProperty('--space',({'좁게':'38px','보통':'59px','넓게':'83px'})[s.spacing]||'59px');
  const typ=Number(s.template)||0;let chapterNo=0,toneNo=0;
+ const hiddenList=Array.isArray(s.hidden)?s.hidden:[];
+ const orderList=Array.isArray(s.order)?s.order:[];
  const chapters={invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'};
  function bind(n,key){if(!publicView){n.dataset.jump=key;n.onclick=e=>{if(!e.target.closest('a,button,summary,details'))actions.edit(key)}}return n}
  function block(id,...content){
   const node=bind(el('section',{class:'block '+id+(s.reveal?' rv':''),'data-sec':id}),id);
   const color=s.sectionColors?.[id];if(/^#[0-9a-f]{6}$/i.test(color||''))node.style.backgroundColor=color;
   if(titles[id]&&!s[id+'NoTitle']){
-   node.append(el('h2',{},s[id+'Title']||titles[id]));
-   const sub=s[id+'Sub']??({day:'',ending:'',guests:'참석 여부',guestbook:'축하의 글을 남겨 주세요',couple:'신랑과 신부',childhood:'두 사람의 어린 시절'}[id]??labels[id]);if(sub)node.append(el('small',{},s[id+'Sub']?sub:T(sub)));
+   const customTitle=typeof s[id+'Title']==='string'?s[id+'Title']:'';
+   const customSub=typeof s[id+'Sub']==='string'?s[id+'Sub']:null;
+   node.append(el('h2',{},customTitle||titles[id]));
+   const sub=customSub??({day:'',ending:'',guests:'참석 여부',guestbook:'축하의 글을 남겨 주세요',couple:'신랑과 신부',childhood:'두 사람의 어린 시절'}[id]??labels[id]);if(sub)node.append(el('small',{},customSub?sub:T(sub)));
   }
   if(typ===11&&chapters[id])node.prepend(el('div',{class:'chapter'},el('small',{},'Chapter '+String(++chapterNo).padStart(2,'0')),(()=>{const t=(s.chapterTitles?.[id]??chapters[id]).trim();return t?el('strong',{},t):''})()));
   if(typ===11)node.dataset.tone=String(toneNo++%3);
@@ -124,7 +128,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  }
  const p=(txt)=>el('p',{},txt||'');
  const contactLines=['신랑','신랑 아버지','신랑 어머니','신부','신부 아버지','신부 어머니'].flatMap((n,i)=>{
-  const value=(s['tel'+i]||'').replace(/[^\d+]/g,'');return value?[el('a',{class:'chip',href:'tel:'+value},T(n)+'　'+T('전화'))]:[];
+  const value=String(s['tel'+i]||'').replace(/[^\d+]/g,'');return value?[el('a',{class:'chip',href:'tel:'+value},T(n)+'　'+T('전화'))]:[];
  });if(s.brideFirst)contactLines.reverse();
  function calendar(){
   const meta=calendarMeta(s,lang);
@@ -241,15 +245,16 @@ export function invitation(s0,actions,publicView=false,opening=false){
   return s.galleryLayout==='아치형'?el('span',{class:'photo-frame gal-frame'},img):img;
  };
  const gallery=()=>{
+  const items=Array.isArray(s.gallery)?s.gallery:[];
   const layoutCls=s.galleryLayout==='넘겨보기'?'slides':s.galleryLayout==='아치형'?'arch':'';
   const protCls=s.galleryProtect?' gallery-protected':'';
   const protectAttrs=s.galleryProtect?{oncontextmenu:e=>e.preventDefault(),ondragstart:e=>e.preventDefault()}:{};
   return el('div',{class:('gallery-grid '+layoutCls+protCls).trim(),...protectAttrs},
-   ...(s.gallery.length?s.gallery:[null,null,null]).map((v,i)=>{
+   ...(items.length?items:[null,null,null]).map((v,i)=>{
     if(!v)return photo(null);
     const node=galleryPhoto(v,i);
     if(s.galleryLightbox===false)return el('div',{class:'gal-tile',...protectAttrs},node);
-    return btn(node,()=>actions.lightbox(s.gallery,i),{'aria-label':(i+1)+'번째 사진 크게 보기',...protectAttrs});
+    return btn(node,()=>actions.lightbox(items,i),{'aria-label':(i+1)+'번째 사진 크게 보기',...protectAttrs});
    }));
  };
  function film(){
@@ -261,7 +266,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  let noticeIndex=noticeMemory;
  function noticeBlock(){
   const DEF='축하 화환은 정중히 사양합니다.\n보내 주시는 마음만 감사히 받겠습니다.';
-  let items=(Array.isArray(s.noticeItems)?s.noticeItems:[]).map(x=>({tab:String(x.tab||'').trim(),photo:/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo||'')?x.photo:'',body:String(x.body||'').trim()})).filter(x=>x.tab||x.photo||x.body);
+  let items=(Array.isArray(s.noticeItems)?s.noticeItems:[]).filter(x=>x&&typeof x==='object').map(x=>({tab:String(x.tab||'').trim(),photo:typeof x.photo==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo)?x.photo:'',body:String(x.body||'').trim()})).filter(x=>x.tab||x.photo||x.body);
   if(!items.length)items=[{tab:'화환 안내',photo:'',body:String(s.wreathMessage||'').trim()||DEF}];
   const n=items.length;
   if(noticeIndex>=n||noticeIndex<0)noticeIndex=0;
@@ -399,10 +404,10 @@ export function invitation(s0,actions,publicView=false,opening=false){
   film,
   snaps:()=>block('snaps',el('h2',{},'Guest Snap'),p('하객 사진'),btn('사진 남기기',actions.snap,{class:'chip'})),
   invitation:()=>{
-   const txt=s.greeting||'두 사람의 인사말을 적어 주세요.\n처음 만난 이야기, 앞으로의 약속처럼\n하객에게 전하고 싶은 마음을 담아요.';
+   const txt=(typeof s.greeting==='string'&&s.greeting)||'두 사람의 인사말을 적어 주세요.\n처음 만난 이야기, 앞으로의 약속처럼\n하객에게 전하고 싶은 마음을 담아요.';
    const bodyNode=s.invitationStyle==='카드형'?el('div',{class:'inv-card'},renderGreeting(txt)):renderGreeting(txt);
    const pLayoutCls=s.parentsLayout==='세로형'?' parents-vertical':s.parentsLayout==='이름만'?' parents-names':'';
-   const ssParents=typ===10&&!s.hidden.includes('parents')?el('div',{class:'ss-parents'+pLayoutCls+(parentsFirst?' parents-top':'')},...parentLines):null;
+   const ssParents=typ===10&&!hiddenList.includes('parents')?el('div',{class:'ss-parents'+pLayoutCls+(parentsFirst?' parents-top':'')},...parentLines):null;
    const kids=parentsFirst&&ssParents?[ssParents,bodyNode]:[bodyNode,ssParents];
    const n=block('invitation',...kids);
    if(s.invitationStyle==='카드형')n.classList.add('inv-style-card');
@@ -411,7 +416,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
    return n;
   },
   parents:()=>{
-   if(typ===10&&!s.hidden.includes('invitation'))return null;
+   if(typ===10&&!hiddenList.includes('invitation'))return null;
    const kids=s.parentsLayout==='세로형'?[el('div',{class:'parents-cols'},...parentLines)]:parentLines;
    const n=block('parents',...kids);
    if(s.parentsLayout==='세로형')n.classList.add('parents-vertical');
@@ -420,13 +425,13 @@ export function invitation(s0,actions,publicView=false,opening=false){
    return n;
   },
   childhood:()=>block('childhood',el('div',{class:'couple-grid'},el('div',{},photo(s.gChildPhoto,'신랑 어린 시절','gChildPhoto'),p(s.gChildCaption||'신랑')),el('div',{},photo(s.bChildPhoto,'신부 어린 시절','bChildPhoto'),p(s.bChildCaption||'신부')))),
-  couple:()=>block('couple',el('div',{class:'couple-grid'},...['b','g'].map((side,i)=>el('div',{},photo(s[side+'Portrait'],'사진',side+'Portrait'),el('b',{},(i?'Groom. ':'Bride. ')+(i?s.groom:s.bride)),p(s[side+'Intro'])))),...(s.questions||[]).map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
+  couple:()=>block('couple',el('div',{class:'couple-grid'},...['b','g'].map((side,i)=>el('div',{},photo(s[side+'Portrait'],'사진',side+'Portrait'),el('b',{},(i?'Groom. ':'Bride. ')+(i?s.groom:s.bride)),p(s[side+'Intro'])))),...(Array.isArray(s.questions)?s.questions:[]).filter(x=>x&&typeof x==='object').map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
   letter:()=>block('letter',...['g','b'].map((v,i)=>el('div',{},s[v+'LetterPhoto']?photo(s[v+'LetterPhoto'],'사진',v+'LetterPhoto'):'',s[v+'Letter']?p(s[v+'Letter']):(!publicView?p((i?'신부':'신랑')+' 측 부모님의 편지'):'')))),
   day:()=>block('day',p(dateLabel(s,true)),calendar(),s.countdown&&countdown(),s.togetherInDay&&togetherLine(false),p([s.venue,s.hall].filter(Boolean).join(' ')),extraDaysBlock()),
   gallery:()=>block('gallery',gallery()),
-  location:()=>block('location',locationCard(s,{lang,actions,svg:svgSpan}),...s.directions.map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
-  info:()=>block('info',...s.infoItems.map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
-  account:()=>block('account',...s.accounts.map(x=>{
+  location:()=>block('location',locationCard(s,{lang,actions,svg:svgSpan}),...(Array.isArray(s.directions)?s.directions:[]).filter(x=>x&&typeof x==='object').map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
+  info:()=>block('info',...(Array.isArray(s.infoItems)?s.infoItems:[]).filter(x=>x&&typeof x==='object').map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
+  account:()=>block('account',...(Array.isArray(s.accounts)?s.accounts:[]).filter(x=>x&&typeof x==='object').map(x=>{
    const role=accountRole(x.title);
    const rows=parseAccountBody(x.body);
    const copyBtn=(text)=>{
@@ -449,7 +454,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   contact:()=>block('contact',...(contactLines.length?contactLines:[p('신랑 · 신부')])),
   guests:()=>{
    const closed=publicView&&isRsvpDeadlinePassed(s.rsvpDeadline);
-   const deadlineStr=s.rsvpDeadline?s.rsvpDeadline.replaceAll('-','. '):'';
+   const deadlineStr=typeof s.rsvpDeadline==='string'&&s.rsvpDeadline?s.rsvpDeadline.replaceAll('-','. '):'';
    return block('guests',
     typ===10&&p(T('참석 여부를 미리 알려 주시면\n더 정성껏 준비하겠습니다.')),
     deadlineStr&&el('p',{class:'rsvp-deadline'+(closed?' closed':'')},closed?`${T('참석 응답이 마감되었어요')} (${deadlineStr})`:`${T('응답 마감')}: ${deadlineStr}`),
@@ -477,15 +482,15 @@ export function invitation(s0,actions,publicView=false,opening=false){
    return block('guestbook',!publicView&&p(T('하객은 공유된 청첩장에서 방명록을 남길 수 있어요.')),bodyNode,btn(T(publicView?'방명록 남기기':'방명록 미리 보기'),()=>actions.guest('book'),{class:'chip'}));
   },
   ending:()=>{const n=block('ending',s.endingPhoto?photo(s.endingPhoto,'사진','endingPhoto'):(s.endingStyle!=='기본'?photo(null,'엔딩 사진'):null),p(s.ending),typ===10&&s.endingStyle==='기본'&&el('p',{class:'ss-sign'},(s.brideFirst?[s.bride,s.groom]:[s.groom,s.bride]).join('  ·  ')));n.classList.add('ending-'+({'스크롤 페이드':'fade','블러 카드':'blur'}[s.endingStyle]||'basic'));if(s.endingStyle==='스크롤 페이드')n.classList.add('rv');return n},
-  interview:()=>block('interview',...(s.interview.length?s.interview:[{title:'처음 만난 날, 서로의 첫인상은?',body:'답변을 적어 주세요.'}]).map(x=>el('div',{class:'qa'},el('p',{class:'q'},el('b',{},'Q. '),x.title),x.body?el('p',{class:'a'},el('b',{},'A. '),x.body):(!publicView?el('p',{class:'a qa-empty'},el('b',{},'A. '),'답변을 적어 주세요.'):'')))),
-  timeline:()=>block('timeline',el('ol',{class:'timeline-list'},...(s.timeline.length?s.timeline:[{date:'2021-05-01',title:'처음 만난 날',body:'친구의 소개로'},{date:'2026-10-03',title:'프러포즈',body:''}]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>{const date=String(x.date||'').slice(0,7).replace('-','. ').trim(),title=String(x.title||'').trim(),body=String(x.body||'').trim();const pic=typeof x.photo==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo)?x.photo:'';return {date,title,body,pic}}).filter(x=>x.date||x.title||x.body||x.pic).map(x=>el('li',{class:x.pic?'has-photo':''},x.date&&el('time',{},x.date),x.title&&el('b',{},x.title),x.body&&el('p',{},x.body),x.pic&&el('figure',{class:'tl-photo'},el('img',{src:x.pic,alt:x.title||'타임라인 사진',loading:'lazy',decoding:'async'})))))),
+  interview:()=>{const items=Array.isArray(s.interview)?s.interview.filter(x=>x&&typeof x==='object'):[];return block('interview',...(items.length?items:[{title:'처음 만난 날, 서로의 첫인상은?',body:'답변을 적어 주세요.'}]).map(x=>el('div',{class:'qa'},el('p',{class:'q'},el('b',{},'Q. '),x.title),x.body?el('p',{class:'a'},el('b',{},'A. '),x.body):(!publicView?el('p',{class:'a qa-empty'},el('b',{},'A. '),'답변을 적어 주세요.'):''))))},
+  timeline:()=>{const items=Array.isArray(s.timeline)?s.timeline.filter(x=>x&&typeof x==='object'):[];return block('timeline',el('ol',{class:'timeline-list'},...(items.length?items:[{date:'2021-05-01',title:'처음 만난 날',body:'친구의 소개로'},{date:'2026-10-03',title:'프러포즈',body:''}]).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).map(x=>{const date=String(x.date||'').slice(0,7).replace('-','. ').trim(),title=String(x.title||'').trim(),body=String(x.body||'').trim();const pic=typeof x.photo==='string'&&/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/.test(x.photo)?x.photo:'';return {date,title,body,pic}}).filter(x=>x.date||x.title||x.body||x.pic).map(x=>el('li',{class:x.pic?'has-photo':''},x.date&&el('time',{},x.date),x.title&&el('b',{},x.title),x.body&&el('p',{},x.body),x.pic&&el('figure',{class:'tl-photo'},el('img',{src:x.pic,alt:x.title||'타임라인 사진',loading:'lazy',decoding:'async'}))))))},
   together:()=>block('together',togetherLine(true)),
   wreath:()=>noticeBlock(),
   quiz:()=>quizBlock(),
  };
- const thanks=s.thanksAfter&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
+ const thanks=s.thanksAfter&&typeof s.date==='string'&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
  if(thanks&&publicView)root.append(el('section',{class:'block'},el('h2',{},'Thank you'),p(s.thanks)));
- else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n){root.append(applySectionType(n,s.sectionType?.[id]));if(id==='cover'){applyCoverType(n,s);applyCoverTextStyle(n,s.coverTextStyle)}if(id==='info')applyInfoStyle(n,s.infoStyle)}}}
+ else for(const id of orderList){if(content[id]&&!hiddenList.includes(id)){const n=content[id]();if(n){root.append(applySectionType(n,s.sectionType?.[id]));if(id==='cover'){applyCoverType(n,s);applyCoverTextStyle(n,s.coverTextStyle)}if(id==='info')applyInfoStyle(n,s.infoStyle)}}}
  placeStickers(root,s,!publicView);
  if(typ===11)root.prepend(el('div',{class:'progress','aria-hidden':'true'}));
  root.append(el('footer',{},'invito'));return root;

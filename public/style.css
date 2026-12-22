@@ -735,6 +735,7 @@ dialog.lightbox-protected{touch-action:manipulation;-webkit-touch-callout:none;-
 .gb-slide .gb-card-item p{margin:0;font-size:.9em;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .gb-slide-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:28px;height:28px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);background:color-mix(in srgb,var(--paper) 92%,transparent);color:inherit;font-size:18px;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #00000014}
 .gb-slide-nav.prev{left:-6px}.gb-slide-nav.next{right:-6px}
+.tpl10 .gb-card{gap:2.6cqw}
 .tpl10 .gb-card .gb-card-item,.tpl10 .gb-slide .gb-card-item{background:var(--ss-card);border-color:var(--ss-line);box-shadow:none}
 @media(max-width:400px){.gb-card{grid-template-columns:1fr}}
 
