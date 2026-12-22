@@ -1,10 +1,9 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole} from './model.js';
-import {applyInfoStyle} from './typography.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverDateText,coverVenueInfo,cleanHexColor,BG_GRADIENT_DIRS,openingConfig} from './model.js';
+import {applyInfoStyle,applySectionType,applyCoverTextStyle} from './typography.js';
 import {langOf,tr,weekdays} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
 import {dogGarden} from './garden.js';
 import {locationCard} from './location.js';
-import {applySectionType} from './typography.js';
 const svgSpan=(cls,html)=>{const n=el('span',{class:cls,'aria-hidden':'true'});n.innerHTML=html;return n};
 const MUM='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.2">'+[0,45,90,135].map(r=>`<ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r} 12 11)"/><ellipse cx="12" cy="7" rx="2.2" ry="4.4" transform="rotate(${r+180} 12 11)"/>`).join('')+'<circle cx="12" cy="11" r="1.8"/></g></svg>';
 const mum=()=>{const n=el('span',{class:'mum',role:'img','aria-label':'고인'});n.innerHTML=MUM;return n};
@@ -27,6 +26,15 @@ export function invitation(s0,actions,publicView=false,opening=false){
  root.classList.add('tpl'+(Number(s.template)||0),'scale-'+({'크게':'l','더 크게':'xl'}[s.textScale]||'m'));if(lang==='en')root.classList.add('lang-en');if(s.noZoom)root.classList.add('nozoom');root.dataset.lang=lang;
  root.style.setProperty('--accent',/^#[\da-f]{6}$/i.test(s.accent)?s.accent:'#624141');
  root.style.setProperty('--paper',/^#[\da-f]{6}$/i.test(s.paper)?s.paper:'#fffdf7');
+ if(s.bgGradient){
+  const gStart=cleanHexColor(s.bgGradientStart)||cleanHexColor(s.paper)||'#fffdf7';
+  const gEnd=cleanHexColor(s.bgGradientEnd)||'#f3e7dc';
+  const gDir=BG_GRADIENT_DIRS.includes(s.bgGradientDir)?s.bgGradientDir:'180deg';
+  root.classList.add('has-bg-gradient');
+  root.style.setProperty('--bg-grad-start',gStart);
+  root.style.setProperty('--bg-grad-end',gEnd);
+  root.style.setProperty('--bg-grad-dir',gDir);
+ }
  root.style.setProperty('--english',fonts[s.font]||fonts['필기체']);root.style.setProperty('--bodyfont',bodyFonts[s.bodyFont]||bodyFonts['명조']);
  root.style.setProperty('--type',Math.max(25,Math.min(75,s.size))+'px');root.style.setProperty('--bodytype',Math.round(Math.max(12,Math.min(25,s.bodySize))*({'크게':1.15,'더 크게':1.3}[s.textScale]||1))+'px');
  root.style.setProperty('--space',({'좁게':'38px','보통':'59px','넓게':'83px'})[s.spacing]||'59px');
@@ -47,13 +55,25 @@ export function invitation(s0,actions,publicView=false,opening=false){
  function makeCover(){
   const cover=el('header',{class:'cover t'+typ,'data-sec':'cover'});
   const color=s.sectionColors?.cover;if(/^#[0-9a-f]{6}$/i.test(color||''))cover.style.backgroundColor=color;
-  const title=el('div',{class:'en-names',style:{textAlign:({'왼쪽':'left','가운데':'center','오른쪽':'right'})[s.align],fontWeight:s.weight==='굵게'?'700':s.weight==='얇게'?'300':'400'}},el('span',{},s.groomEn||'Groom'),el('span',{},'& '+(s.brideEn||'Bride')));
+  const nameInfo=coverNameInfo(s);
+  const venueInfo=coverVenueInfo(s,typ);
+  const dateStr=coverDateText(s,typ,lang);
+  const alignCss=({'왼쪽':'left','가운데':'center','오른쪽':'right'})[s.align];
+  const makeVenueNode=()=>{
+   if(venueInfo.twoLine&&venueInfo.lines.length>1){
+    return el('p',{class:'venue two-line'},el('span',{class:'venue-name'},venueInfo.venue),el('span',{class:'venue-hall'},venueInfo.hall));
+   }
+   return el('p',{class:'venue'},venueInfo.text);
+  };
+  const makeCustomNameNode=(tag='h1',cls='cover-custom-name')=>el(tag,{class:cls,style:{textAlign:alignCss}},...nameInfo.lines.map(line=>el('span',{class:'cover-name-line'},line||'\u00A0')));
+  const title=nameInfo.custom?null:el('div',{class:'en-names',style:{textAlign:alignCss,fontWeight:s.weight==='굵게'?'700':s.weight==='얇게'?'300':'400'}},el('span',{},nameInfo.enPair[0]),el('span',{},'& '+nameInfo.enPair[1]));
   const pic=bind(el('div',{class:'cover-photo'},photo(s.coverPhoto,'사진','coverPhoto')), 'cover');
-  const pair=[s.groom||'신랑',s.bride||'신부'];if(s.brideFirst)pair.reverse();const ko=el('h1',{},pair.join(' · '));
-  const caption=el('p',{class:'venue'},[s.venue,s.hall].filter(Boolean).join(' '));
-  const date=el('p',{class:'date'},dateLabel(s));
+  const ko=nameInfo.custom?makeCustomNameNode('h1','cover-custom-name'):el('h1',{},nameInfo.ko);
+  const caption=makeVenueNode();
+  const date=el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr);
   if(typ&&typ!==10&&typ!==12)cover.append(el('div',{class:'cover-kicker'},['','Wedding Invitation','WEDDING FILM','You are invited','Save the date','Save the Date',"We’re Getting Married",'One Evening','Together with our families','The Wedding of','','The Wedding Day'][typ]));
-  cover.append(pic,bind(title,'cover'),bind(ko,'cover'));
+  if(title)cover.append(pic,bind(title,'cover'),bind(ko,'cover'));
+  else cover.append(pic,bind(ko,'cover'));
   if(s.subtitle)cover.append(el('p',{class:'subtitle'},s.subtitle));
   cover.append(bind(caption,'day'),bind(date,'day'));
   if(s.sticker!=='없음'){
@@ -62,19 +82,18 @@ export function invitation(s0,actions,publicView=false,opening=false){
    cover.append(el('span',{class:'sticker'+variant,style:{left:Number(s.stickerX)+'%',top:Number(s.stickerY)+'%',width:Number(s.stickerSize)+'cqw',fontSize:Number(s.stickerSize)+'cqw'}},item));
   }
   if(typ===10){
-   const [y,m,d]=(s.date||'').split('-').map(Number);const [hh,mm]=(s.time||'').split(':').map(Number);
-   const when=lang==='en'||!y?dateLabel(s):`${y}년 ${m}월 ${d}일`+(Number.isFinite(hh)?`  ·  ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
-   const en=[s.groomEn||'Groom',s.brideEn||'Bride'];if(s.brideFirst)en.reverse();
-   const names=bind(el('div',{class:'ss-names'},el('span',{},en[0]),el('i',{},'&'),el('span',{},en[1])),'cover');
+   const names=nameInfo.custom
+    ?bind(el('div',{class:'ss-names cover-custom-name'},...nameInfo.lines.map(line=>el('span',{class:'cover-name-line'},line||'\u00A0'))),'cover')
+    :bind(el('div',{class:'ss-names'},el('span',{},nameInfo.enPair[0]),el('i',{},'&'),el('span',{},nameInfo.enPair[1])),'cover');
    const kids=[...cover.querySelectorAll('.sticker')];
-   cover.replaceChildren(pic,names,el('span',{class:'ss-rule','aria-hidden':'true'}),bind(el('p',{class:'date'},when),'day'),bind(el('p',{class:'venue'},s.venue||''),'day'),s.hall?el('p',{class:'hall'},s.hall):'',...kids);
+   cover.replaceChildren(pic,names,el('span',{class:'ss-rule','aria-hidden':'true'}),bind(el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr),'day'),bind(el('p',{class:'venue'},venueInfo.venue),'day'),venueInfo.hall?el('p',{class:'hall'},venueInfo.hall):'',...kids);
   }
   if(typ===12){
-   const [y,m,d]=(s.date||'').split('-').map(Number);const [hh,mm]=(s.time||'').split(':').map(Number);
-   const wd=y?['일','월','화','수','목','금','토'][new Date(Date.UTC(y,m-1,d)).getUTCDay()]+'요일':'';
-   const when=lang==='en'||!y?dateLabel(s):`${y}년 ${m}월 ${d}일 ${wd}`+(Number.isFinite(hh)?` ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
    const kids=[...cover.querySelectorAll('.sticker')];
-   cover.replaceChildren(pic,el('div',{class:'airy-fade','aria-hidden':'true'}),bind(el('div',{class:'airy-text'},el('p',{class:'date'},when),el('p',{class:'venue'},[s.venue,s.hall].filter(Boolean).join(' · '))),'day'),el('h1',{class:'sr-only'},pair.join(' · ')),...kids);
+   const airyKids=[];
+   if(nameInfo.custom)airyKids.push(bind(makeCustomNameNode('h1','cover-custom-name'),'cover'));
+   airyKids.push(el('p',{class:'date'+(s.coverDateEn?' date-en':'')},dateStr),makeVenueNode());
+   cover.replaceChildren(pic,el('div',{class:'airy-fade','aria-hidden':'true'}),bind(el('div',{class:'airy-text'},...airyKids),'day'),!nameInfo.custom?el('h1',{class:'sr-only'},nameInfo.ko):'',...kids);
   }
   if(typ===11){
    const pin=el('div',{class:'hero-pin'});pin.append(...cover.childNodes);cover.append(pin);
@@ -82,11 +101,14 @@ export function invitation(s0,actions,publicView=false,opening=false){
    const top=el('div',{class:'hero-copy hero-copy-top'}),bot=el('div',{class:'hero-copy hero-copy-bottom'}),gap=el('div',{class:'hero-gap','aria-hidden':'true'});
    for(const n of [...pin.childNodes]){
     if(n===photo||stickers.includes(n))continue;
-    if(n.classList?.contains('cover-kicker')||n.classList?.contains('en-names'))top.append(n);else bot.append(n);
+    if(n.classList?.contains('cover-kicker')||n.classList?.contains('en-names')||n.classList?.contains('cover-custom-name'))top.append(n);else bot.append(n);
    }
    pin.replaceChildren(top,gap,photo,bot,...stickers);
   }
-  if((publicView||opening)&&s.mood!=='없음')cover.classList.add('opening','fx'+(['이름 떠오르기','영화 타이틀','초점 맞추기','손글씨','가운데서 열리기'].indexOf(s.mood)+1));
+  if((publicView||opening)&&s.mood!=='없음'){
+   cover.classList.add('opening','fx'+(['이름 떠오르기','영화 타이틀','초점 맞추기','손글씨','가운데서 열리기'].indexOf(s.mood)+1));
+   cover.style.setProperty('--opening-speed',String(openingConfig(s).speed));
+  }
   return bind(cover,'cover');
  }
  function applyCoverType(cover,state){
@@ -95,7 +117,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   cover.style.setProperty('--cover-y',y+'cqw');
   cover.style.setProperty('--cover-scale',String(size/100));
   if(font){cover.classList.add('has-cover-font');cover.style.setProperty('--cover-font',font)}
-  for(const n of cover.querySelectorAll('.cover-kicker,.en-names,.ss-names,h1,.subtitle,.venue,.date,.hall,.airy-text')){
+  for(const n of cover.querySelectorAll('.cover-kicker,.en-names,.ss-names,h1,.cover-custom-name,.subtitle,.venue,.date,.hall,.airy-text')){
    if(n.classList.contains('sr-only')||(n.closest('.airy-text')&&!n.classList.contains('airy-text')))continue;
    n.classList.add('cover-type');
   }
@@ -233,7 +255,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  };
  const thanks=s.thanksAfter&&s.date&&new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>s.date;
  if(thanks&&publicView)root.append(el('section',{class:'block'},el('h2',{},'Thank you'),p(s.thanks)));
- else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n){root.append(applySectionType(n,s.sectionType?.[id]));if(id==='cover')applyCoverType(n,s);if(id==='info')applyInfoStyle(n,s.infoStyle)}}}
+ else for(const id of s.order){if(content[id]&&!s.hidden.includes(id)){const n=content[id]();if(n){root.append(applySectionType(n,s.sectionType?.[id]));if(id==='cover'){applyCoverType(n,s);applyCoverTextStyle(n,s.coverTextStyle)}if(id==='info')applyInfoStyle(n,s.infoStyle)}}}
  placeStickers(root,s,!publicView);
  if(typ===11)root.prepend(el('div',{class:'progress','aria-hidden':'true'}));
  root.append(el('footer',{},'invito'));return root;

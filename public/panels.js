@@ -1,8 +1,10 @@
-import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,parseAccountBody,formatAccountBody} from './model.js';
-import {imageFile} from './store.js';
+import {el,btn,labels,order,titles,templates,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,coverFonts,coverTypeOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody} from './model.js';
+import {imageFileWithMeta} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
 import {EMOJI_QUICK,cleanEmoji,STICKERS,stickerKeys,stickerImage,selectedSticker,selectSticker} from './stickers.js';
+let coverStyleTab='name';
+let coverStyleOpen=false;
 export function panel(id,s,act){
  const box=el('div',{class:'panel'}), add=(...nodes)=>box.append(...nodes.filter(n=>n!=null&&n!==false));
  const change=(k,v,refresh=false)=>act.patch({[k]:v},refresh);
@@ -21,17 +23,59 @@ export function panel(id,s,act){
    return el('div',{class:'note'},...fields.map(([f,label,type])=>el('label',{class:'field'},label,el(type==='textarea'?'textarea':'input',{...(type&&type!=='textarea'?{type}:{}),value:it[f]||'',oninput:e=>update(f,e.target.value)}))),btn('빼기',()=>change(k,act.state()[k].filter((_,j)=>i!==j),true)));
   }),btn('+ 더하기',()=>change(k,[...act.state()[k],{...blank}],true)));
  }
- function upload(k,label,multiple=false){
-  return el('label',{class:'upload'},label,el('input',{type:'file',accept:'image/*',multiple,onchange:async e=>{
-   const files=[...e.target.files];if(!files.length)return;
-   try{
-    if(multiple&&files.length+s.gallery.length>40)throw Error('사진은 40장까지 넣을 수 있어요.');
-    const images=[];for(const f of files)images.push(await imageFile(f));
-    change(k,multiple?[...s[k],...images]:images[0],true);
-   }catch(err){act.toast(err.message)}finally{e.target.value=''}
-  }}));
+ function bindPhotoDrop(zone,onFiles){
+  let depth=0;
+  zone.addEventListener('dragenter',e=>{e.preventDefault();depth++;zone.classList.add('drag-over')});
+  zone.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';zone.classList.add('drag-over')});
+  zone.addEventListener('dragleave',e=>{e.preventDefault();depth=Math.max(0,depth-1);if(!depth)zone.classList.remove('drag-over')});
+  zone.addEventListener('drop',e=>{
+   e.preventDefault();e.stopPropagation();depth=0;zone.classList.remove('drag-over');
+   zone.closest('.photo-drop')?.classList.remove('drag-over');
+   const files=[...(e.dataTransfer?.files||[])];
+   if(files.length)onFiles(files);
+  });
+  return zone;
  }
- const photoSlot=(k,label)=>el('div',{class:'thumbs'},s[k]&&el('img',{src:s[k],alt:label}),upload(k,'+ '+label),s[k]&&btn('빼기',()=>change(k,'',true)));
+ async function processImageFiles(files,multiple=false,existingCount=0){
+  const picked=multiple?files:files.slice(0,1);
+  if(!picked.length)return [];
+  if(multiple&&picked.length+existingCount>40)throw Error('사진은 40장까지 넣을 수 있어요.');
+  const images=[],low=[];
+  for(const f of picked){
+   const res=await imageFileWithMeta(f);
+   images.push(res.dataUrl);
+   if(isLowResolution(res.width,res.height))low.push(res);
+  }
+  if(low.length===1)act.toast(`해상도가 낮은 사진(${low[0].width}×${low[0].height}px)이에요. 선명하게 보이려면 ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 이상을 권장해요.`);
+  else if(low.length>1)act.toast(`해상도가 낮은 사진 ${low.length}장이 있어요. ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 이상을 권장해요.`);
+  return images;
+ }
+ function upload(k,label,multiple=false){
+  const handle=async files=>{
+   try{
+    const cur=act.state()[k];
+    const images=await processImageFiles(files,multiple,Array.isArray(cur)?cur.length:0);
+    if(images.length)change(k,multiple?[...(Array.isArray(cur)?cur:[]),...images]:images[0],true);
+   }catch(err){act.toast(err.message)}
+  };
+  const node=el('label',{class:'upload dropzone'},el('span',{},label),el('small',{class:'drop-hint'},'끌어다 놓기'),el('input',{type:'file',accept:'image/*',multiple,onchange:async e=>{
+   const files=[...e.target.files];if(!files.length)return;
+   try{await handle(files)}finally{e.target.value=''}
+  }}));
+  return bindPhotoDrop(node,handle);
+ }
+ function photoSlot(k,label){
+  const handle=async files=>{
+   try{
+    const images=await processImageFiles(files,false,0);
+    if(images.length)change(k,images[0],true);
+   }catch(err){act.toast(err.message)}
+  };
+  const wrap=el('div',{class:'photo-drop'},
+   el('div',{class:'thumbs'},s[k]&&el('img',{src:s[k],alt:label}),upload(k,'+ '+label),s[k]&&btn('빼기',()=>change(k,'',true))),
+   el('p',{class:'muted photo-hint'},`최소 ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 이상 권장 · 클릭하거나 사진을 끌어다 놓으세요.`));
+  return bindPhotoDrop(wrap,handle);
+ }
  function bindInfoDrag(handle,card,list,index,move){
   handle.addEventListener('pointerdown',e=>{
    if(e.button!=null&&e.button!==0)return;
@@ -182,25 +226,67 @@ export function panel(id,s,act){
     btn('챕터 제목 기본값으로',()=>act.patch({chapterTitles:{...defaultState().chapterTitles}},true),{class:'ch-reset'}));
   }
   break;
- case 'color':
+ case 'color':{
+  const gradPresets=[
+   ['크림 로즈','#fffdf7','#f7e7e8'],
+   ['새벽 하늘','#f4f8fc','#e1ebf5'],
+   ['세이지 미스트','#f6f8f2','#e3ebde'],
+   ['선셋 베이지','#fff8ec','#f0dfd0']
+  ];
+  const gradDirs=[['180deg','위 → 아래'],['135deg','대각선'],['90deg','좌 → 우']];
+  const gradPrev=s.bgGradient?el('div',{class:'grad-preview',style:{background:`linear-gradient(${s.bgGradientDir||'180deg'},${s.bgGradientStart||s.paper},${s.bgGradientEnd||'#f3e7dc'})`}}):null;
+  const syncGradPrev=()=>{if(!gradPrev)return;const st=act.state();gradPrev.style.background=`linear-gradient(${st.bgGradientDir||'180deg'},${st.bgGradientStart||st.paper},${st.bgGradientEnd||'#f3e7dc'})`};
+  const gradColorField=(k,name)=>el('label',{class:'field'},name,el('input',{type:'color',value:s[k]||s.paper,oninput:e=>{change(k,e.target.value);syncGradPrev()}}));
   add(h('색'),el('div',{class:'swatches'},...palettes.map(([name,accent,paper],i)=>{const b=btn(name,()=>act.patch({palette:i,accent,paper},true),{class:s.palette===i?'active':''});b.style.setProperty('--swatch',accent);return b})),
-   el('div',{class:'fields'},field('accent','직접 고르기','color'),field('paper','바탕색','color')),h('바탕'),choice('texture',['기본','종이','줄무늬']),h('칸마다 색'),
-   el('div',{class:'fields'},...s.order.map(k=>el('label',{class:'field'},labels[k],el('input',{type:'color',value:(s.sectionColors||{})[k]||s.paper,oninput:e=>change('sectionColors',{...act.state().sectionColors,[k]:e.target.value})})))));break;
+   el('div',{class:'fields'},field('accent','직접 고르기','color'),field('paper','바탕색','color')),
+   h('바탕'),choice('texture',['기본','종이','줄무늬']),
+   h('배경 그라데이션'),
+   check('bgGradient','그라데이션 배경 사용하기'),
+   ...(s.bgGradient?[
+    gradPrev,
+    el('div',{class:'fields'},gradColorField('bgGradientStart','배경 색상 1'),gradColorField('bgGradientEnd','배경 색상 2')),
+    el('div',{class:'choices'},...gradDirs.map(([val,label])=>btn(label,()=>change('bgGradientDir',val,true),{class:(s.bgGradientDir||'180deg')===val?'active':''}))),
+    el('div',{class:'swatches'},...gradPresets.map(([name,c1,c2])=>{const b=btn(name,()=>act.patch({bgGradientStart:c1,bgGradientEnd:c2},true));b.style.setProperty('--swatch',c2);return b}))
+   ]:[el('p',{class:'muted'},'켜면 두 가지 색이 자연스럽게 이어지는 배경이 적용돼요. 끄면 기존 바탕색을 그대로 써요.')]),
+   h('칸마다 색'),
+   el('div',{class:'fields'},...s.order.map(k=>el('label',{class:'field'},labels[k],el('input',{type:'color',value:(s.sectionColors||{})[k]||s.paper,oninput:e=>change('sectionColors',{...act.state().sectionColors,[k]:e.target.value})})))));break;}
  case 'font':
   add(h('영문 이름'),choice('font',Object.keys(fonts)),field('size','글자 크기','range','',{min:25,max:75}),choice('align',['왼쪽','가운데','오른쪽']),choice('weight',['얇게','보통','굵게']),h('본문'),choice('bodyFont',Object.keys(bodyFonts)),field('bodySize','본문 크기','range','',{min:12,max:25}),h('칸 사이 간격'),choice('spacing',['좁게','보통','넓게']));break;
- case 'mood':
-  add(h('인트로 화면'),choice('openingType',['없음','커튼','라인']),el('p',{class:'muted'},'커튼: 양쪽으로 열리며 이름과 날짜가 떠올라요 · 라인: 가는 선과 글씨가 차분히 나타나요'),
-   h('인트로 색'),el('div',{class:'swatches tone'},...[['먹색','#1c1a19'],['화이트','#ffffff'],['크림','#f6f0e8'],['포인트색','accent']].map(([n,v])=>{const b=btn(n,()=>change('openingTone',v,true),{class:s.openingTone===v?'active':''});b.style.setProperty('--swatch',v==='accent'?s.accent:v);return b})),
-   btn('인트로 다시 보기',()=>act.preview('opening'),{class:'solid-btn'}),
+ case 'mood':{
+  const oc=openingConfig(s);
+  const textCount=el('output',{},(s.openingText||'').length+' / '+OPENING_TEXT_MAX);
+  const textIn=el('input',{type:'text',maxlength:OPENING_TEXT_MAX,value:s.openingText||'',placeholder:'비워 두면 신랑·신부 이름이 표시돼요',oninput:e=>{const v=e.target.value.slice(0,OPENING_TEXT_MAX);textCount.textContent=v.length+' / '+OPENING_TEXT_MAX;change('openingText',v)}});
+  const openRange=(label,k,min,max,step,fmt,curVal)=>{
+   const out=el('output',{},fmt(curVal));
+   const r=el('input',{type:'range',min,max,step,value:curVal,'aria-label':'오프닝 '+label,oninput:e=>{const v=Number(e.target.value);out.textContent=fmt(v);change(k,v)}});
+   return el('label',{class:'field ty-size'},el('span',{class:'ty-label'},label,out),r);
+  };
+  const fgSwatches=[['자동',''],['화이트','#ffffff'],['먹색','#1c1a19'],['포인트',s.accent]];
+  add(h('인트로 화면'),choice('openingType',['없음','커튼','라인']),el('p',{class:'muted'},'커튼: 양쪽으로 열리며 문구와 날짜가 떠올라요 · 라인: 가는 선과 글씨가 차분히 나타나요'),
+   el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'오프닝 문구 (최대 40자)',textCount),textIn),
+   h('배경 색'),el('div',{class:'swatches tone'},...[['먹색','#1c1a19'],['화이트','#ffffff'],['크림','#f6f0e8'],['포인트색','accent']].map(([n,v])=>{const b=btn(n,()=>change('openingTone',v,true),{class:s.openingTone===v?'active':''});b.style.setProperty('--swatch',v==='accent'?s.accent:v);return b})),
+   el('label',{class:'field'},'배경 색 직접 고르기',el('input',{type:'color',value:oc.bgColor,'aria-label':'오프닝 배경 색',oninput:e=>change('openingTone',e.target.value)})),
+   h('문구 색'),el('div',{class:'swatches tone'},...fgSwatches.map(([n,v])=>{const active=v===''?!s.openingTextColor:s.openingTextColor===v;const b=btn(n,()=>change('openingTextColor',v,true),{class:active?'active':''});if(v)b.style.setProperty('--swatch',v);return b})),
+   el('label',{class:'field'},'문구 색 직접 고르기',el('input',{type:'color',value:s.openingTextColor||'#ffffff','aria-label':'오프닝 문구 색',oninput:e=>change('openingTextColor',e.target.value)})),
+   h('오프닝 세부 조절'),
+   openRange('폰트 크기','openingFontSize',OPENING_FONT_MIN,OPENING_FONT_MAX,1,v=>v+'px',oc.fontSize),
+   openRange('모션 속도','openingSpeed',OPENING_SPEED_MIN,OPENING_SPEED_MAX,.1,v=>Number(v).toFixed(1)+'x',oc.speed),
+   openRange('재생 길이','openingDuration',OPENING_DUR_MIN,OPENING_DUR_MAX,.1,v=>Number(v).toFixed(1)+'초',oc.duration),
+   el('div',{class:'actions'},
+    btn('바로 재생',act.replayOpening,{class:'solid-btn'}),
+    btn('전체 화면 보기',()=>act.preview('opening')),
+    btn('오프닝 초기화',()=>act.patch({openingText:'',openingTone:'#1c1a19',openingTextColor:'',openingFontSize:34,openingSpeed:1,openingDuration:2.9},true))),
    h('표지 효과'),choice('particles',['없음','벚꽃','눈','반딧불']),choice('particleScope',['표지','전체']),
-   h('표지 글씨 등장'),choice('mood',['없음','이름 떠오르기','영화 타이틀','초점 맞추기','손글씨','가운데서 열리기']),btn('표지 등장 미리보기',act.previewOpening),
-   h('스크롤'),check('reveal','스크롤하면 섹션이 천천히 떠오르기'),el('p',{class:'muted'},'기기에서 동작 줄이기를 켠 하객에게는 움직임 없이 보여요.'));break;
+   h('표지 글씨 등장'),choice('mood',['없음','이름 떠오르기','영화 타이틀','초점 맞추기','손글씨','가운데서 열리기']),
+   el('div',{class:'actions'},btn('표지 등장 바로 재생',act.replayOpening),btn('전체 화면 미리보기',act.previewOpening)),
+   h('스크롤'),check('reveal','스크롤하면 섹션이 천천히 떠오르기'),el('p',{class:'muted'},'기기에서 동작 줄이기를 켠 하객에게는 움직임 없이 보여요.'));break;}
  case 'reading':add(h('글자 크기'),choice('textScale',['보통','크게','더 크게']),h('사진'),check('noZoom','사진 확대(핀치 줌) 막기'));break;
  case 'sticker':{
   const list=Array.isArray(s.stickers)?s.stickers:[];const sel=selectedSticker();
   const setOne=(id,obj,refresh)=>act.patch({stickers:act.state().stickers.map(x=>x.id===id?{...x,...obj}:x)},refresh);
   const pal=el('div',{class:'st-palette'},...stickerKeys.map(k=>{const b=btn('',()=>act.addSticker(k),{class:'st-add','aria-label':STICKERS[k][0]+' 붙이기',title:STICKERS[k][0]});b.innerHTML=STICKERS[k][1]+'<small>'+STICKERS[k][0]+'</small>';return b}));
-  const up=el('label',{class:'upload'},'+ 내 이미지 스티커 (PNG 투명 배경 OK)',el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',onchange:async e=>{const f=e.target.files[0];if(!f)return;try{act.addSticker('img',await stickerImage(f))}catch(err){act.toast(err.message)}finally{e.target.value=''}}}));
+  const handleStickerImg=async files=>{const f=files[0];if(!f)return;try{act.addSticker('img',await stickerImage(f))}catch(err){act.toast(err.message)}};
+  const up=bindPhotoDrop(el('label',{class:'upload dropzone'},el('span',{},'+ 내 이미지 스티커 (PNG 투명 배경 OK)'),el('small',{class:'drop-hint'},'끌어다 놓기'),el('input',{type:'file',accept:'image/png,image/jpeg,image/webp',onchange:async e=>{const files=[...e.target.files];if(!files.length)return;try{await handleStickerImg(files)}finally{e.target.value=''}}})),handleStickerImg);
   const secName=k=>({cover:'표지'}[k]||(titles[k]||k));
   const rows=list.map((st,i)=>{
    const prev=el('span',{class:'st-thumb'});if(st.kind==='img')prev.append(el('img',{src:st.src,alt:''}));else if(st.kind==='emoji'){prev.classList.add('emoji');prev.textContent=cleanEmoji(st.text)}else prev.innerHTML=STICKERS[st.kind]?.[1]||'';
@@ -236,7 +322,83 @@ export function panel(id,s,act){
   break;
  case 'film':add(field('filmUrl','유튜브 영상 주소','url','https://youtu.be/…'));break;
  case 'snaps':add(el('p',{class:'muted'},'하객이 공유된 청첩장에서 사진을 남길 수 있어요.'));break;
- case 'cover':add(el('div',{class:'fields'},field('groom','신랑 이름'),field('bride','신부 이름')),el('div',{class:'fields'},field('groomEn','신랑 영문 이름'),field('brideEn','신부 영문 이름')),field('subtitle','영문 부제','text','Our First Page'),h('표지 사진'),photoSlot('coverPhoto','표지 사진 넣기'),photoFitBox('coverPhoto','표지 사진'));break;
+ case 'cover':{
+  const brideFirst=coverIsBrideFirst(s);
+  const allStyles=()=>cleanCoverTextStyle(act.state().coverTextStyle);
+  const areaLabels={name:'이름',date:'날짜',venue:'장소'};
+  const weightLabels={100:'100 · 아주 얇게',200:'200 · 얇게',300:'300 · 가볍게',400:'400 · 보통',500:'500 · 중간',600:'600 · 약간 굵게',700:'700 · 굵게',800:'800 · 아주 굵게',900:'900 · 가장 굵게'};
+  const writeArea=(area,patch,refresh=false)=>{
+   const all={...allStyles()};
+   const next={...(all[area]||{}),...patch};
+   for(const [k,v] of Object.entries(next))if(v===''||v==null)delete next[k];
+   if(Object.keys(next).length)all[area]=next;else delete all[area];
+   change('coverTextStyle',cleanCoverTextStyle(all),refresh);
+  };
+  const anyAreaCustom=Object.keys(allStyles()).length>0;
+  const areaBadge=el('i',{class:'ty-on',hidden:!anyAreaCustom},'설정됨');
+  const areaContent=el('div');
+  const renderArea=()=>{
+   const st=act.state(),styles=allStyles(),cur=styles[coverStyleTab]||{},hasAny=Object.keys(styles).length>0,hasCur=Object.keys(cur).length>0;
+   areaBadge.hidden=!hasAny;
+   const fontSel=el('select',{'aria-label':areaLabels[coverStyleTab]+' 영역 글꼴',onchange:e=>{writeArea(coverStyleTab,{font:e.target.value});renderArea()}},el('option',{value:''},'전체 설정 따르기'));
+   for(const name of coverFonts())fontSel.append(el('option',{value:name,...(cur.font===name?{selected:true}:{})},name));
+   const weightSel=el('select',{'aria-label':areaLabels[coverStyleTab]+' 영역 굵기',onchange:e=>{writeArea(coverStyleTab,{weight:e.target.value?Number(e.target.value):''});renderArea()}},el('option',{value:''},'전체 설정 따르기'));
+   for(const w of COVER_WEIGHTS)weightSel.append(el('option',{value:String(w),...(cur.weight===w?{selected:true}:{})},weightLabels[w]));
+   const colorSwatches=[['기본',''],['포인트',st.accent],['먹색','#2c2825'],['화이트','#ffffff']];
+   const colorRow=el('div',{class:'swatches info-swatches'},...colorSwatches.map(([n,v])=>{
+    const active=v===''?!cur.color:cur.color===v;
+    const b=btn(n,()=>{writeArea(coverStyleTab,{color:v});renderArea()},{class:active?'active':''});
+    if(v)b.style.setProperty('--swatch',v);
+    return b;
+   }));
+   let areaResetBtn;
+   const syncAreaReset=()=>{const next=allStyles();areaBadge.hidden=!Object.keys(next).length;if(areaResetBtn)areaResetBtn.disabled=!Object.keys(next[coverStyleTab]||{}).length};
+   const trackOut=el('output',{},cur.tracking!=null?(cur.tracking/100).toFixed(2)+'em':'전체 설정 따르기');
+   const trackRange=el('input',{type:'range',min:COVER_TRACK_MIN,max:COVER_TRACK_MAX,step:1,value:cur.tracking??0,'aria-label':areaLabels[coverStyleTab]+' 영역 자간',oninput:e=>{const v=Number(e.target.value);trackOut.textContent=(v/100).toFixed(2)+'em';writeArea(coverStyleTab,{tracking:v});syncAreaReset()}});
+   const leadOut=el('output',{},cur.leading!=null?(cur.leading/100).toFixed(2):'전체 설정 따르기');
+   const leadRange=el('input',{type:'range',min:COVER_LEAD_MIN,max:COVER_LEAD_MAX,step:5,value:cur.leading??140,'aria-label':areaLabels[coverStyleTab]+' 영역 행간',oninput:e=>{const v=Number(e.target.value);leadOut.textContent=(v/100).toFixed(2);writeArea(coverStyleTab,{leading:v});syncAreaReset()}});
+   areaContent.replaceChildren(
+    el('div',{class:'choices cover-style-tabs'},...Object.entries(areaLabels).map(([k,n])=>btn(n+(styles[k]?' ·':''),()=>{coverStyleTab=k;coverStyleOpen=true;renderArea()},{class:(coverStyleTab===k?'active':'')+(styles[k]?' has-val':'')}))),
+    el('label',{class:'field'},areaLabels[coverStyleTab]+' 글꼴',fontSel),
+    el('label',{class:'field'},areaLabels[coverStyleTab]+' 굵기 (100~900)',weightSel),
+    el('label',{class:'field'},areaLabels[coverStyleTab]+' 글자 색',colorRow),
+    el('label',{class:'field'},'직접 고르기',el('input',{type:'color',value:cur.color||st.accent||'#624141','aria-label':areaLabels[coverStyleTab]+' 글자 색 직접 고르기',oninput:e=>{writeArea(coverStyleTab,{color:e.target.value});syncAreaReset()}})),
+    el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'자간',trackOut),trackRange),
+    el('label',{class:'field ty-size'},el('span',{class:'ty-label'},'행간',leadOut),leadRange),
+    el('div',{class:'actions'},
+     areaResetBtn=btn(areaLabels[coverStyleTab]+' 영역 초기화',()=>{const all={...allStyles()};delete all[coverStyleTab];coverStyleOpen=true;change('coverTextStyle',all,true)},{class:'ty-reset',disabled:!hasCur}),
+     hasAny&&btn('전체 초기화',()=>{coverStyleOpen=true;change('coverTextStyle',{},true)},{class:'ty-reset'})));
+  };
+  renderArea();
+  const areaBox=el('details',{class:'ty-box cover-style-box',open:coverStyleOpen||anyAreaCustom},
+   el('summary',{},'표지 글자 영역별 설정 (이름 · 날짜 · 장소)',areaBadge),
+   el('p',{class:'muted'},'이름, 날짜, 장소 3영역의 글꼴·굵기·색·자간·행간을 따로 조절해요. 비워 둔 항목은 기존 전체 글씨 설정을 따라요.'),
+   areaContent);
+  areaBox.addEventListener('toggle',()=>{coverStyleOpen=areaBox.open});
+  let clearCustomBtn;
+  const customArea=el('textarea',{maxlength:80,placeholder:'비워 두면 신랑·신부 이름이 표시돼요.\n엔터로 줄바꿈할 수 있어요.',value:s.coverCustomName||'',oninput:e=>{change('coverCustomName',e.target.value);if(clearCustomBtn)clearCustomBtn.disabled=!e.target.value}});
+  add(
+   el('div',{class:'fields'},field('groom','신랑 이름'),field('bride','신부 이름')),
+   el('div',{class:'fields'},field('groomEn','신랑 영문 이름'),field('brideEn','신부 영문 이름')),
+   field('subtitle','영문 부제','text','Our First Page'),
+   h('표지 이름 순서'),
+   el('div',{class:'choices'},
+    btn('신랑 먼저',()=>change('coverOrder','groom',true),{class:!brideFirst?'active':''}),
+    btn('신부 먼저',()=>change('coverOrder','bride',true),{class:brideFirst?'active':''})),
+   el('p',{class:'muted'},'표지에서만 순서가 바뀌어요. 혼주·연락처 등 다른 섹션은 영향 없어요.'),
+   h('표지에만 다르게 쓰기'),
+   el('label',{class:'field'},'표지 전용 이름 문구',customArea),
+   clearCustomBtn=btn('기본 이름으로 돌아가기',()=>change('coverCustomName','',true),{disabled:!s.coverCustomName}),
+   h('표지 날짜 · 장소 표기'),
+   check('coverDateEn','날짜 영문 표기'),
+   check('coverVenueEn','장소 영문 표기'),
+   s.coverVenueEn&&el('div',{class:'fields'},field('venueEn','영문 예식장 이름','text','The Chapel at Cheongdam',{maxlength:80}),field('hallEn','영문 층·홀 이름','text','3F Grand Ballroom',{maxlength:80})),
+   check('coverVenueTwoLine','장소 두 줄로 표시 (예식장 이름 / 층·홀 이름)'),
+   h('표지 사진'),
+   photoSlot('coverPhoto','표지 사진 넣기'),
+   photoFitBox('coverPhoto','표지 사진'),
+   areaBox);
+  break;}
  case 'childhood':
   add(h('신랑'),photoSlot('gChildPhoto','신랑 어린 시절 사진'),photoFitBox('gChildPhoto','신랑 어린 시절 사진'),field('gChildCaption','사진 설명'),h('신부'),photoSlot('bChildPhoto','신부 어린 시절 사진'),photoFitBox('bChildPhoto','신부 어린 시절 사진'),field('bChildCaption','사진 설명'));
   break;
@@ -258,7 +420,7 @@ export function panel(id,s,act){
    bindGalleryDrag(item,grid,i,move);
    grid.append(item);
   });
-  add(upload('gallery','+ 갤러리 사진',true),el('p',{class:'muted'},'사진을 끌어 순서를 바꿀 수 있어요. 모바일에서는 앞·뒤 버튼으로도 옮길 수 있어요.'),grid,choice('galleryLayout',['넘겨보기','모아보기']));
+  add(upload('gallery','+ 갤러리 사진',true),el('p',{class:'muted photo-hint'},`최소 ${MIN_PHOTO_PX}×${MIN_PHOTO_PX}px 이상 권장 · 여러 장을 한꺼번에 끌어다 놓을 수 있어요.`),el('p',{class:'muted'},'사진을 끌어 순서를 바꿀 수 있어요. 모바일에서는 앞·뒤 버튼으로도 옮길 수 있어요.'),grid,choice('galleryLayout',['넘겨보기','모아보기']));
   break;}
  case 'invitation':add(samples('샘플 문구',Object.keys(greetingSamples),n=>change('greeting',greetingSamples[n],true)),field('greeting','인사말','textarea','인사말을 입력해 주세요.',{maxlength:300}));break;
  case 'couple':
@@ -318,13 +480,16 @@ export function panel(id,s,act){
  case 'timeline':{
    const k='timeline';
    const upd=(i,name,v,refresh=false)=>change(k,act.state()[k].map((x,j)=>i===j?{...x,[name]:v}:x),refresh);
-   const photoBox=(it,i)=>el('div',{class:'thumbs tl-photo-edit'},
-     it.photo?el('img',{src:it.photo,alt:'타임라인 사진 미리보기'}):el('small',{class:'tl-nophoto'},'사진 없음'),
-     el('label',{class:'upload'},it.photo?'사진 바꾸기':'사진 올리기',el('input',{type:'file',accept:'image/*','aria-label':(i+1)+'번째 타임라인 사진',onchange:async e=>{
-       const f=e.target.files[0];if(!f)return;
-       try{upd(i,'photo',await imageFile(f),true)}catch(err){act.toast(err.message)}finally{e.target.value=''}
-     }})),
-     it.photo&&btn('사진 빼기',()=>upd(i,'photo','',true)));
+   const photoBox=(it,i)=>{
+     const handle=async files=>{try{const imgs=await processImageFiles(files,false,0);if(imgs.length)upd(i,'photo',imgs[0],true)}catch(err){act.toast(err.message)}};
+     return bindPhotoDrop(el('div',{class:'thumbs tl-photo-edit photo-drop'},
+      it.photo?el('img',{src:it.photo,alt:'타임라인 사진 미리보기'}):el('small',{class:'tl-nophoto'},'사진 없음'),
+      el('label',{class:'upload dropzone'},el('span',{},it.photo?'사진 바꾸기':'사진 올리기'),el('input',{type:'file',accept:'image/*','aria-label':(i+1)+'번째 타임라인 사진',onchange:async e=>{
+        const files=[...e.target.files];if(!files.length)return;
+        try{await handle(files)}finally{e.target.value=''}
+      }})),
+      it.photo&&btn('사진 빼기',()=>upd(i,'photo','',true))),handle);
+   };
    add(el('p',{class:'muted'},'각 순간마다 사진을 넣을 수 있어요. 사진이 없는 항목은 글만 보여요.'),
     el('div',{},...s[k].map((it,i)=>el('div',{class:'note'},
      ...[['date','날짜','date'],['title','제목'],['body','짧은 메모']].map(([f,label,type])=>el('label',{class:'field'},label,el('input',{...(type?{type}:{}),value:it[f]||'',oninput:e=>upd(i,f,e.target.value)}))),
@@ -337,13 +502,16 @@ case 'wreath':{
    const k='noticeItems';
    const items=()=>act.state()[k]||[];
    const upd=(i,name,v,refresh=false)=>change(k,items().map((x,j)=>i===j?{...x,[name]:v}:x),refresh);
-   const photoBox=(it,i)=>el('div',{class:'thumbs tl-photo-edit notice-photo-edit'},
-     it.photo?el('img',{src:it.photo,alt:'안내 사진 미리보기'}):el('small',{class:'tl-nophoto'},'사진 없음'),
-     el('label',{class:'upload'},it.photo?'사진 바꾸기':'사진 올리기',el('input',{type:'file',accept:'image/*','aria-label':(i+1)+'번째 안내 사진',onchange:async e=>{
-       const f=e.target.files[0];if(!f)return;
-       try{upd(i,'photo',await imageFile(f),true)}catch(err){act.toast(err.message)}finally{e.target.value=''}
-     }})),
-     it.photo&&btn('사진 빼기',()=>upd(i,'photo','',true)));
+   const photoBox=(it,i)=>{
+     const handle=async files=>{try{const imgs=await processImageFiles(files,false,0);if(imgs.length)upd(i,'photo',imgs[0],true)}catch(err){act.toast(err.message)}};
+     return bindPhotoDrop(el('div',{class:'thumbs tl-photo-edit notice-photo-edit photo-drop'},
+      it.photo?el('img',{src:it.photo,alt:'안내 사진 미리보기'}):el('small',{class:'tl-nophoto'},'사진 없음'),
+      el('label',{class:'upload dropzone'},el('span',{},it.photo?'사진 바꾸기':'사진 올리기'),el('input',{type:'file',accept:'image/*','aria-label':(i+1)+'번째 안내 사진',onchange:async e=>{
+        const files=[...e.target.files];if(!files.length)return;
+        try{await handle(files)}finally{e.target.value=''}
+      }})),
+      it.photo&&btn('사진 빼기',()=>upd(i,'photo','',true))),handle);
+   };
    add(el('p',{class:'muted'},'탭마다 안내 하나를 넣을 수 있어요. 하객은 탭을 누르거나 옆으로 밀어서 넘겨 봐요. 사진은 선택이에요.'),
     samples('화환 안내 샘플',['정중하게','따뜻하게','안내형'],n=>{const text=wreathSamples[['정중하게','따뜻하게','안내형'].indexOf(n)];const cur=items();change(k,cur.length?cur.map((x,j)=>j===0?{...x,body:text}:x):[{tab:'화환 안내',photo:'',body:text}],true)}),
     el('div',{},...s[k].map((it,i)=>el('div',{class:'note'},

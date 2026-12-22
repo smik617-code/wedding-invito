@@ -40,6 +40,16 @@ export async function imageFile(file){
  const url=URL.createObjectURL(file);
  try{return await compress(url)}finally{URL.revokeObjectURL(url)}
 }
+export async function imageFileWithMeta(file){
+ if(!file||!file.type.startsWith('image/'))throw Error('사진 파일을 선택해 주세요.');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  const width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+  const dataUrl=await compress(url);
+  return {dataUrl,width,height};
+ }finally{URL.revokeObjectURL(url)}
+}
 // 저장(공유) 직전에 청첩장 안의 사진·음악 data URL을 /api/media/<id> 주소로 바꿔 올림
 const uploaded=new Map();
 async function uploadOne(dataUrl){

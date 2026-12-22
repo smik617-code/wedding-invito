@@ -28,9 +28,11 @@ export const fonts={'필기체':'Pinyon, cursive','가는 필기체':'"Snell Rou
 export const bodyFonts={'명조':'"Noto Serif KR","AppleMyungjo",Georgia,serif','고딕':'system-ui,sans-serif','세리프':'Cormorant,Georgia,serif','Pretendard':'"Pretendard",sans-serif','본고딕':'"Noto Sans KR",sans-serif','나눔명조':'"Nanum Myeongjo",serif','고운바탕':'"Gowun Batang",serif','마루부리':'"MaruBuri",serif','개구체':'Gaegu,"Nanum Pen",cursive'};
 export const tracks=['Serenity','Serenity II','Warm Touch','Warm Touch II','Serene Joy'];
 export const defaultState=()=>({
- groom:'신랑',bride:'신부',groomEn:'Groom',brideEn:'Bride',subtitle:'',date:'2027-04-17',time:'13:00',venue:'예식장 이름',hall:'층 · 홀 이름',address:'',venuePhone:'',mapEmbed:true,
+ groom:'신랑',bride:'신부',groomEn:'Groom',brideEn:'Bride',subtitle:'',date:'2027-04-17',time:'13:00',venue:'예식장 이름',hall:'층 · 홀 이름',venueEn:'',hallEn:'',address:'',venuePhone:'',mapEmbed:true,
  template:0,palette:0,accent:palettes[0][1],paper:palettes[0][2],font:'필기체',bodyFont:'명조',align:'가운데',size:47,bodySize:15,weight:'보통',mood:'없음',sticker:'없음',stickerX:71,stickerY:48,stickerSize:14,stickerMotion:'고정',music:'없음',spacing:'보통',texture:'기본',reveal:false,countdown:false,
- openingType:'없음',openingTone:'#1c1a19',particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
+ bgGradient:false,bgGradientStart:palettes[0][2],bgGradientEnd:'#f3e7dc',bgGradientDir:'180deg',
+ openingType:'없음',openingTone:'#1c1a19',openingText:'',openingTextColor:'',openingFontSize:34,openingSpeed:1,openingDuration:2.9,particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
+ coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
  interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,rsvpSheet:false,rsvpMeal:true,rsvpBus:false,dayAuto:true,dayParking:'',dayTransit:'',dayNotice:'',
@@ -152,12 +154,176 @@ export function normalizeState(data={}){
  s.chapterTitles=Object.fromEntries(Object.entries(base.chapterTitles).map(([k,v])=>[k,typeof ct[k]==='string'?ct[k].slice(0,40):v]));
  s.sectionType=cleanSectionType(data.sectionType);
  s.coverType=cleanCoverType(data.coverType);
+ s.coverTextStyle=cleanCoverTextStyle(data.coverTextStyle);
+ s.coverCustomName=cleanCoverCustomName(data.coverCustomName);
+ s.coverOrder=cleanCoverOrder(data.coverOrder);
+ s.coverDateEn=Boolean(data.coverDateEn);
+ s.coverVenueEn=Boolean(data.coverVenueEn);
+ s.venueEn=typeof data.venueEn==='string'?data.venueEn.slice(0,80):'';
+ s.hallEn=typeof data.hallEn==='string'?data.hallEn.slice(0,80):'';
+ s.coverVenueTwoLine=Boolean(data.coverVenueTwoLine);
+ s.openingTone=cleanOpeningTone(data.openingTone);
+ s.openingText=cleanOpeningText(data.openingText);
+ s.openingTextColor=cleanHexColor(data.openingTextColor);
+ s.openingFontSize=clampInt(data.openingFontSize,OPENING_FONT_MIN,OPENING_FONT_MAX,34);
+ s.openingSpeed=clampStep(data.openingSpeed,OPENING_SPEED_MIN,OPENING_SPEED_MAX,.1,1);
+ s.openingDuration=clampStep(data.openingDuration,OPENING_DUR_MIN,OPENING_DUR_MAX,.1,2.9);
+ s.bgGradient=Boolean(data.bgGradient);
+ s.bgGradientStart=cleanHexColor(data.bgGradientStart)||cleanHexColor(s.paper)||'#fffdf7';
+ s.bgGradientEnd=cleanHexColor(data.bgGradientEnd)||'#f3e7dc';
+ s.bgGradientDir=BG_GRADIENT_DIRS.includes(data.bgGradientDir)?data.bgGradientDir:'180deg';
  s.photoFit=cleanPhotoFit(data.photoFit);
  s.infoStyle=cleanInfoStyle(data.infoStyle);
  s.gardenBg=['default','meadow','wildflower'].includes(data.gardenBg)?data.gardenBg:'meadow';
  if(Array.isArray(data.noticeItems))s.noticeItems=data.noticeItems.filter(x=>x&&typeof x==='object').map(x=>({tab:typeof x.tab==='string'?x.tab:'',photo:typeof x.photo==='string'?x.photo:'',body:typeof x.body==='string'?x.body:''}));
  else s.noticeItems=typeof data.wreathMessage==='string'&&data.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:data.wreathMessage}]:[];
  return s;
+}
+export const COVER_AREAS=['name','date','venue'];
+export const COVER_WEIGHTS=[100,200,300,400,500,600,700,800,900];
+export const COVER_TRACK_MIN=-10,COVER_TRACK_MAX=40;
+export const COVER_LEAD_MIN=80,COVER_LEAD_MAX=240;
+export const OPENING_TEXT_MAX=40;
+export const OPENING_FONT_MIN=18,OPENING_FONT_MAX=56;
+export const OPENING_SPEED_MIN=.5,OPENING_SPEED_MAX=2;
+export const OPENING_DUR_MIN=1.2,OPENING_DUR_MAX=6;
+export const BG_GRADIENT_DIRS=['180deg','135deg','90deg'];
+export const MIN_PHOTO_PX=430;
+export function cleanHexColor(v){
+ return typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v.toLowerCase():'';
+}
+function clampInt(v,min,max,fallback){
+ if(v==null||v==='')return fallback;
+ const n=Math.round(Number(v));
+ return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
+}
+function clampStep(v,min,max,step,fallback){
+ if(v==null||v==='')return fallback;
+ const n=Number(v);
+ if(!Number.isFinite(n))return fallback;
+ const clamped=Math.max(min,Math.min(max,n));
+ return Math.round(clamped/step)*step===0?0:Number((Math.round(clamped/step)*step).toFixed(2));
+}
+export function cleanCoverAreaStyle(raw){
+ const out={};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+ if(typeof raw.font==='string'&&fontCss(raw.font))out.font=raw.font;
+ if(raw.weight!=null&&raw.weight!==''){
+  const n=Number(raw.weight);
+  if(Number.isFinite(n)&&n>0)out.weight=Math.max(100,Math.min(900,Math.round(n/100)*100));
+ }
+ const color=cleanHexColor(raw.color);
+ if(color)out.color=color;
+ if(raw.tracking!=null&&raw.tracking!==''){
+  const t=Math.round(Number(raw.tracking));
+  if(Number.isFinite(t))out.tracking=Math.max(COVER_TRACK_MIN,Math.min(COVER_TRACK_MAX,t));
+ }
+ if(raw.leading!=null&&raw.leading!==''){
+  const l=Math.round(Number(raw.leading));
+  if(Number.isFinite(l))out.leading=Math.max(COVER_LEAD_MIN,Math.min(COVER_LEAD_MAX,l));
+ }
+ return out;
+}
+export function cleanCoverTextStyle(raw){
+ const out={};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+ for(const area of COVER_AREAS){
+  const c=cleanCoverAreaStyle(raw[area]);
+  if(Object.keys(c).length)out[area]=c;
+ }
+ return out;
+}
+export function cleanCoverCustomName(raw){
+ return typeof raw==='string'?raw.replace(/\r\n?/g,'\n').slice(0,80):'';
+}
+export function cleanCoverOrder(raw){
+ return raw==='groom'||raw==='bride'?raw:'';
+}
+export function coverIsBrideFirst(state){
+ if(state?.coverOrder==='bride')return true;
+ if(state?.coverOrder==='groom')return false;
+ return Boolean(state?.brideFirst);
+}
+export function coverNameInfo(state){
+ const raw=cleanCoverCustomName(state?.coverCustomName);
+ if(raw.trim()){
+  return {custom:true,text:raw,lines:raw.split('\n')};
+ }
+ const brideFirst=coverIsBrideFirst(state);
+ const koPair=[state?.groom||'신랑',state?.bride||'신부'];
+ const enPair=[state?.groomEn||'Groom',state?.brideEn||'Bride'];
+ if(brideFirst){koPair.reverse();enPair.reverse()}
+ return {custom:false,brideFirst,koPair,enPair,ko:koPair.join(' · ')};
+}
+const EN_WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const EN_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+export function englishDateLabel(state){
+ const m=String(state?.date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return '';
+ const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+ const dt=new Date(Date.UTC(y,mo-1,d));
+ if(Number.isNaN(+dt)||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return '';
+ let out=`${EN_WEEKDAYS[dt.getUTCDay()]}, ${EN_MONTHS[mo-1]} ${d}, ${y}`;
+ const tm=String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
+ if(tm){
+  const hh=Number(tm[1]),mm=Number(tm[2]);
+  if(hh>=0&&hh<24&&mm>=0&&mm<60){
+   out+=` · ${hh%12||12}:${String(mm).padStart(2,'0')} ${hh<12?'AM':'PM'}`;
+  }
+ }
+ return out;
+}
+export function coverDateText(state,template=state?.template,lang=state?.lang){
+ if(state?.coverDateEn)return englishDateLabel(state)||dateLabel(state);
+ const typ=Number(template)||0;
+ if(typ===10||typ===12){
+  const [y,m,d]=String(state?.date||'').split('-').map(Number);
+  const tm=String(state?.time||'').match(/^(\d{1,2}):(\d{2})/);
+  const hh=tm?Number(tm[1]):NaN,mm=tm?Number(tm[2]):NaN;
+  if(lang==='en'||!y||!m||!d)return dateLabel(state);
+  if(typ===10)return `${y}년 ${m}월 ${d}일`+(Number.isFinite(hh)?`  ·  ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
+  const wd=['일','월','화','수','목','금','토'][new Date(Date.UTC(y,m-1,d)).getUTCDay()]+'요일';
+  return `${y}년 ${m}월 ${d}일 ${wd}`+(Number.isFinite(hh)?` ${hh<12?'오전':'오후'} ${hh%12||12}시${mm?' '+mm+'분':''}`:'');
+ }
+ return dateLabel(state);
+}
+export function coverVenueInfo(state,template=state?.template){
+ const rawVenue=String(state?.venue||'').trim();
+ const rawHall=String(state?.hall||'').trim();
+ let venue=rawVenue,hall=rawHall;
+ if(state?.coverVenueEn){
+  venue=String(state?.venueEn||'').trim()||(rawVenue==='예식장 이름'?'Wedding Venue':rawVenue);
+  hall=String(state?.hallEn||'').trim()||(rawHall==='층 · 홀 이름'?'Floor · Hall':rawHall);
+ }
+ const typ=Number(template)||0;
+ const lines=[venue,hall].filter(Boolean);
+ const sep=typ===12?' · ':' ';
+ return {venue,hall,lines,twoLine:Boolean(state?.coverVenueTwoLine)||typ===10,text:lines.join(sep)};
+}
+export function cleanOpeningText(raw){
+ return typeof raw==='string'?raw.replace(/\r\n?/g,'\n').slice(0,OPENING_TEXT_MAX):'';
+}
+export function cleanOpeningTone(raw){
+ if(raw==='accent')return 'accent';
+ return cleanHexColor(raw)||'#1c1a19';
+}
+export function openingConfig(state){
+ const tone=cleanOpeningTone(state?.openingTone);
+ const bgColor=tone==='accent'?(cleanHexColor(state?.accent)||'#624141'):tone;
+ return {
+  text:cleanOpeningText(state?.openingText),
+  tone,
+  bgColor,
+  textColor:cleanHexColor(state?.openingTextColor),
+  fontSize:clampInt(state?.openingFontSize,OPENING_FONT_MIN,OPENING_FONT_MAX,34),
+  speed:clampStep(state?.openingSpeed,OPENING_SPEED_MIN,OPENING_SPEED_MAX,.1,1),
+  duration:clampStep(state?.openingDuration,OPENING_DUR_MIN,OPENING_DUR_MAX,.1,2.9)
+ };
+}
+export function isLowResolution(width,height,min=MIN_PHOTO_PX){
+ const w=Number(width),h=Number(height);
+ if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return false;
+ return w<min||h<min;
 }
 export const INFO_SIZE_MIN=70,INFO_SIZE_MAX=160;
 export const INFO_TRACK_MIN=-8,INFO_TRACK_MAX=24;
