@@ -141,19 +141,25 @@ async function cards(request, method, db, card, responses, replyId) {
     const payload = await readJson(request, MAX_DOCUMENT + 4096);
     const data = payload.data;
     if (!data || typeof data !== 'object' || Array.isArray(data) || !['groom', 'bride', 'date'].every(k => typeof data[k] === 'string')) throw new InputError('fields');
+    const hasShareSlug = Object.prototype.hasOwnProperty.call(data, 'shareSlug') && data.shareSlug !== undefined;
     let slug = '';
-    if (data.shareSlug !== undefined) {
+    if (hasShareSlug) {
       const check = validateSlug(data.shareSlug);
       if (!check.valid) return json(400, { error: check.error });
       slug = check.slug;
       data.shareSlug = slug;
     }
     const targetId = row ? row.id : token(15);
-    if (slug) {
+    if (hasShareSlug && slug) {
       const taken = await db.prepare('SELECT card_id FROM card_slugs WHERE slug=?').bind(slug).first();
       if (taken && taken.card_id !== targetId) {
         return json(409, { error: '이미 사용 중인 URL 경로예요. 다른 이름을 입력해 주세요.' });
       }
+    }
+    if (card && !hasShareSlug) {
+      const existing = await db.prepare('SELECT slug FROM card_slugs WHERE card_id=?').bind(row.id).first();
+      slug = existing ? existing.slug : '';
+      if (slug) data.shareSlug = slug;
     }
     const content = JSON.stringify(data);
     if (new TextEncoder().encode(content).length > MAX_DOCUMENT)
@@ -162,8 +168,10 @@ async function cards(request, method, db, card, responses, replyId) {
       const version = payload.version ?? null;
       const res = await db.prepare('UPDATE cards SET content=?, version=version+1 WHERE id=? AND version=?').bind(content, row.id, version).run();
       if (!res.meta.changes) return json(409, { error: '다른 창에서 수정했어요. 새로고침 후 다시 시도해 주세요.' });
-      await db.prepare('DELETE FROM card_slugs WHERE card_id=?').bind(row.id).run();
-      if (slug) await db.prepare('INSERT INTO card_slugs(slug,card_id) VALUES(?,?)').bind(slug, row.id).run();
+      if (hasShareSlug) {
+        await db.prepare('DELETE FROM card_slugs WHERE card_id=?').bind(row.id).run();
+        if (slug) await db.prepare('INSERT INTO card_slugs(slug,card_id) VALUES(?,?)').bind(slug, row.id).run();
+      }
       return json(200, { id: row.id, version: row.version + 1, slug });
     }
     const secret = token(32);

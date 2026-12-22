@@ -51,6 +51,10 @@ function createFakeD1(){
    const cid=slugs.get(params[0]);
    return {results:cid?[{card_id:cid}]:[],meta:{changes:0}};
   }
+  if(q==='SELECT slug FROM card_slugs WHERE card_id=?'){
+   for(const [k,v] of slugs.entries())if(v===params[0])return {results:[{slug:k}],meta:{changes:0}};
+   return {results:[],meta:{changes:0}};
+  }
   if(q==='INSERT INTO cards VALUES(?,?,1,?)'){
    cards.set(params[0],{id:params[0],owner:params[1],version:1,content:params[2]});
    return {results:[],meta:{changes:1}};
@@ -462,4 +466,139 @@ test('Worker API: custom slug, duplicate check, RSVP deadline enforcement, guest
  const wTrail=await worker.fetch(new Request('https://invito.test/minsu-jiyoung/?lang=en'),env);
  assert.equal(wTrail.status,302);
  assert.equal(wTrail.headers.get('Location'),'https://invito.test/minsu-jiyoung?lang=en');
+});
+
+test('Worker API PUT /api/cards/:id preserves slug when shareSlug is omitted, clears on empty string, and validates/replaces when provided',async()=>{
+ const db=createFakeD1();
+ const env={
+  DB:db,
+  ASSETS:{
+   async fetch(req){
+    const u=new URL(req.url);
+    if(u.pathname==='/'){
+     return new Response('<!doctype html><html><head><title>invito</title></head><body></body></html>',{
+      status:200,
+      headers:{'Content-Type':'text/html; charset=utf-8'}
+     });
+    }
+    return new Response('Not Found',{status:404});
+   }
+  }
+ };
+ const apiReq=(path,method='GET',body,headers={})=>handleApi(new Request('https://invito.test'+path,{
+  method,
+  headers:{...(body?{'Content-Type':'application/json'}:{}),...headers},
+  body:body?JSON.stringify(body):undefined
+ }),env);
+
+ // Create card with slug "second-card" and another card with slug "other-card"
+ const c1Res=await apiReq('/api/cards','POST',{
+  data:{groom:'김철수',bride:'이영희',date:'2027-06-12',shareSlug:'second-card'}
+ });
+ assert.equal(c1Res.status,200);
+ const c1=await c1Res.json();
+ assert.equal(c1.slug,'second-card');
+
+ const c2Res=await apiReq('/api/cards','POST',{
+  data:{groom:'박민호',bride:'최수진',date:'2027-07-04',shareSlug:'other-card'}
+ });
+ assert.equal(c2Res.status,200);
+
+ // 1. PUT without shareSlug preserves existing slug mapping and returns existing slug
+ const putOmit=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:1,
+  data:{groom:'김철수(수정)',bride:'이영희',date:'2027-06-12'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putOmit.status,200);
+ const omitBody=await putOmit.json();
+ assert.equal(omitBody.id,c1.id);
+ assert.equal(omitBody.version,2);
+ assert.equal(omitBody.slug,'second-card');
+
+ // /second-card, /?card=second-card, /?card=<id>, and /api/cards/<id|slug> all stay live
+ const pageSlug=await worker.fetch(new Request('https://invito.test/second-card'),env);
+ assert.equal(pageSlug.status,200);
+ const htmlSlug=await pageSlug.text();
+ assert.ok(htmlSlug.includes('name="invito-card" content="second-card"'));
+ assert.ok(htmlSlug.includes('김철수(수정)'));
+
+ const pageQuerySlug=await worker.fetch(new Request('https://invito.test/?card=second-card'),env);
+ assert.equal(pageQuerySlug.status,200);
+ assert.ok((await pageQuerySlug.text()).includes('김철수(수정)'));
+
+ const pageQueryId=await worker.fetch(new Request('https://invito.test/?card='+c1.id),env);
+ assert.equal(pageQueryId.status,200);
+ assert.ok((await pageQueryId.text()).includes('김철수(수정)'));
+
+ const getBySlug=await (await apiReq('/api/cards/second-card')).json();
+ assert.equal(getBySlug.data.groom,'김철수(수정)');
+ assert.equal(getBySlug.data.shareSlug,'second-card');
+ assert.equal(getBySlug.version,2);
+
+ // PUT addressed by slug without shareSlug also keeps slug intact
+ const putBySlugOmit=await apiReq('/api/cards/second-card','PUT',{
+  version:2,
+  data:{groom:'김철수(재수정)',bride:'이영희',date:'2027-06-12'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putBySlugOmit.status,200);
+ assert.equal((await putBySlugOmit.json()).slug,'second-card');
+ assert.equal((await worker.fetch(new Request('https://invito.test/second-card'),env)).status,200);
+
+ // 2. Invalid or duplicate shareSlug fails without removing existing slug
+ const putInvalid=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:3,
+  data:{groom:'김철수',bride:'이영희',date:'2027-06-12',shareSlug:'api'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putInvalid.status,400);
+ assert.equal((await worker.fetch(new Request('https://invito.test/second-card'),env)).status,200);
+
+ const putDup=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:3,
+  data:{groom:'김철수',bride:'이영희',date:'2027-06-12',shareSlug:'other-card'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putDup.status,409);
+ assert.equal((await worker.fetch(new Request('https://invito.test/second-card'),env)).status,200);
+
+ // 3. Providing a valid new shareSlug replaces the old mapping
+ const putReplace=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:3,
+  data:{groom:'김철수',bride:'이영희',date:'2027-06-12',shareSlug:'Renamed-Card'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putReplace.status,200);
+ const repBody=await putReplace.json();
+ assert.equal(repBody.version,4);
+ assert.equal(repBody.slug,'renamed-card');
+
+ assert.equal((await worker.fetch(new Request('https://invito.test/second-card'),env)).status,404);
+ assert.equal((await apiReq('/api/cards/second-card')).status,404);
+ assert.equal((await worker.fetch(new Request('https://invito.test/renamed-card'),env)).status,200);
+ assert.equal((await worker.fetch(new Request('https://invito.test/?card=renamed-card'),env)).status,200);
+ assert.equal((await worker.fetch(new Request('https://invito.test/?card='+c1.id),env)).status,200);
+
+ // 4. Explicit empty string clears the slug mapping while keeping id links working
+ const putClear=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:4,
+  data:{groom:'김철수',bride:'이영희',date:'2027-06-12',shareSlug:''}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putClear.status,200);
+ const clearBody=await putClear.json();
+ assert.equal(clearBody.version,5);
+ assert.equal(clearBody.slug,'');
+
+ assert.equal((await worker.fetch(new Request('https://invito.test/renamed-card'),env)).status,404);
+ assert.equal((await apiReq('/api/cards/renamed-card')).status,404);
+ assert.equal((await apiReq('/api/cards/'+c1.id)).status,200);
+ assert.equal((await worker.fetch(new Request('https://invito.test/?card='+c1.id),env)).status,200);
+ const chkFreed=await (await apiReq('/api/slugs/check?slug=renamed-card')).json();
+ assert.equal(chkFreed.available,true);
+
+ // 5. PUT without shareSlug on a card that has no slug keeps slug empty
+ const putNoSlug=await apiReq('/api/cards/'+c1.id,'PUT',{
+  version:5,
+  data:{groom:'김철수(최종)',bride:'이영희',date:'2027-06-12'}
+ },{Authorization:'Bearer '+c1.owner});
+ assert.equal(putNoSlug.status,200);
+ const noSlugBody=await putNoSlug.json();
+ assert.equal(noSlugBody.version,6);
+ assert.equal(noSlugBody.slug,'');
 });
