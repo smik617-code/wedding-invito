@@ -1,18 +1,25 @@
-import {el,btn,groups,components,defaultState,normalizeState,moveUnpinned,labels} from './model.js';
+import {el,btn,groups,components,defaultState,normalizeState,moveUnpinned,labels,RESERVED_SLUGS,isRsvpDeadlinePassed,cleanRsvpOrder,formatRsvpMessage} from './model.js';
 import {panel} from './panels.js';
 import {invitation} from './invite.js';
 import {enhance} from './motion.js';
 import {dogGarden,gardenItems,stationeryRead,stationeryWrite} from './garden.js';
 import {enableStickerDrag,cleanEmoji,dogCard,newId,selectSticker} from './stickers.js';
-import {mountExtras,hasProfanity,summary,csv,download} from './extras.js';
+import {mountExtras,hasProfanity,summary,csv,download,qrCanvas} from './extras.js';
 import {langOf} from './i18n.js';
-import {persist,drafts,api,imageFile,hoistMedia} from './store.js';
+import {persist,drafts,api,imageFile,hoistMedia,renderShareCover} from './store.js';
 import {interpret} from './assistant.js';
-import {playMusic,stopMusic} from './music.js';
+import {playMusic,stopMusic,autoplayMusic,cancelAutoplay} from './music.js';
 const $=id=>document.getElementById(id), dlg=$('dlg'), body=$('dlgBody');
 let s=defaultState(),record=null,undo=[],redo=[],timer,toastTimer,dirty=false,busy=false,mode='edit',playing=false;
 let modalSession=0,draftQueue=Promise.resolve();
 const params=new URLSearchParams(location.search);
+function currentCardId(){
+ const q=params.get('card');if(q)return q;
+ const meta=document.querySelector('meta[name="invito-card"]')?.getAttribute('content');if(meta)return meta;
+ const m=location.pathname.match(/^\/([a-zA-Z0-9][a-zA-Z0-9-]{0,38}[a-zA-Z0-9])$/);
+ if(m&&!RESERVED_SLUGS.has(m[1].toLowerCase()))return m[1].toLowerCase();
+ return '';
+}
 const fresh=()=>({id:crypto.randomUUID(),updated:Date.now(),data:defaultState(),share:null,published:false});
 function toast(message){const n=$('notice');n.textContent=message;n.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.hidden=true,3200)}
 function modal(name,...contents){
@@ -36,11 +43,50 @@ function paint(opening=false,preview=null){
  mountExtras(n,s,{publicView:view&&opening,lang:langOf(s),preview,act}).catch(e=>console.warn(e));
  if(view)fillGuestbook(n);else enableStickerDrag(n,act);
 }
+function formatGbDate(ts,lang){
+ if(!ts)return '';
+ return new Date(ts*1000).toLocaleDateString(lang==='en'?'en-US':'ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'});
+}
+function promptAdminDelete(note,onDone){
+ const card=currentCardId();if(!card||!note?.id)return;
+ const en=langOf(s)==='en',L=(ko,e)=>en?e:ko;
+ const pw=el('input',{type:'password',required:true,maxlength:40,placeholder:L('관리자 비밀번호','Admin password'),'aria-label':L('관리자 비밀번호','Admin password'),autocomplete:'current-password'});
+ const submit=el('button',{type:'submit',class:'primary'},L('삭제하기','Delete'));
+ const form=el('form',{},el('p',{class:'muted'},L(`${note.name}님의 방명록 글을 삭제하려면 관리자 비밀번호를 입력해 주세요.`,`Enter the admin password to delete ${note.name}'s message.`)),el('label',{class:'field'},L('관리자 비밀번호','Admin password'),pw),el('div',{class:'actions'},submit,btn(L('취소','Cancel'),()=>dlg.close())));
+ modal(L('방명록 글 삭제','Delete message'),form);
+ pw.focus();
+ form.onsubmit=async e=>{
+  e.preventDefault();submit.disabled=true;
+  try{
+   await api('/'+encodeURIComponent(card)+'/responses/'+note.id,'DELETE',{password:pw.value});
+   dlg.close();toast(L('방명록 글을 삭제했어요.','Message deleted.'));
+   onDone?.();
+  }catch(err){toast(err.message)}finally{submit.disabled=false}
+ };
+}
 async function fillGuestbook(n){
  const box=n.querySelector('[data-guestbook]');if(!box)return;if(s.guestbookPrivate&&!box.classList.contains('dg-track'))return;
- if(box.classList.contains('dg-track')){const en=langOf(s)==='en';try{const {items}=await api('/'+encodeURIComponent(params.get('card'))+'/responses');const notes=items.filter(x=>x.kind==='book').slice(0,30);box.replaceChildren(...(notes.length?gardenItems(s,notes,{lang:langOf(s)}):[el('p',{class:'dg-empty'},en?'Be the first puppy in our garden!':'첫 번째 강아지 편지를 남겨 주세요.')]));box.closest('.dog-garden')?.refreshGarden?.()}catch{}return}
- try{const {items}=await api('/'+encodeURIComponent(params.get('card'))+'/responses');const dog=box.dataset.guestbook==='dog';const notes=items.filter(x=>x.kind==='book').slice(0,box.dataset.guestbook==='postit'||dog?12:5);
-  box.replaceChildren(...(notes.length?notes.map(x=>dog?dogCard(s,{name:x.name,message:x.message,v:x.guests,created:x.created}):el('div',{class:'gb-item'},el('p',{},x.message),el('b',{},x.name))):[el('p',{class:'gb-private'},langOf(s)==='en'?'Be the first to leave a note.':'첫 번째 축하 메시지를 남겨 주세요.')]))}catch{}
+ const card=currentCardId();if(!card)return;
+ const lang=langOf(s),en=lang==='en';
+ if(box.classList.contains('dg-track')){try{const {items}=await api('/'+encodeURIComponent(card)+'/responses');const notes=items.filter(x=>x.kind==='book').slice(0,30);box.replaceChildren(...(notes.length?gardenItems(s,notes,{lang}):[el('p',{class:'dg-empty'},en?'Be the first puppy in our garden!':'첫 번째 강아지 편지를 남겨 주세요.')]));box.closest('.dog-garden')?.refreshGarden?.()}catch{}return}
+ try{
+  const {items}=await api('/'+encodeURIComponent(card)+'/responses');
+  const style=box.dataset.guestbook;
+  const limit=style==='postit'||style==='dog'||style==='card'||style==='slide'?16:style==='list-view'?12:5;
+  const notes=items.filter(x=>x.kind==='book').slice(0,limit);
+  const delBtn=x=>s.guestbookHasAdmin&&x.id?btn(en?'Delete':'삭제',e=>{e.stopPropagation();promptAdminDelete(x,()=>fillGuestbook($('paper').firstChild))},{class:'gb-del','aria-label':(en?'Delete ':'')+x.name+(en?'':' 글 삭제')}):null;
+  box.replaceChildren(...(notes.length?notes.map(x=>{
+   if(style==='dog')return dogCard(s,{name:x.name,message:x.message,v:x.guests,created:x.created});
+   const dateStr=formatGbDate(x.created,lang);
+   if(style==='card'||style==='slide'){
+    return el('div',{class:'gb-item gb-card-item'},el('p',{},x.message),el('div',{class:'gb-meta'},el('b',{},x.name),dateStr&&el('small',{},dateStr),delBtn(x)));
+   }
+   if(style==='list-view'){
+    return el('div',{class:'gb-item gb-list-item'},el('div',{class:'gb-meta'},el('b',{},x.name),dateStr&&el('small',{},dateStr),delBtn(x)),el('p',{},x.message));
+   }
+   return el('div',{class:'gb-item'},el('p',{},x.message),el('div',{class:'gb-meta'},el('b',{},x.name),delBtn(x)));
+  }):[el('p',{class:'gb-private'},en?'Be the first to leave a note.':'첫 번째 축하 메시지를 남겨 주세요.')]));
+ }catch{}
 }
 function previewExtra(kind){expand(true,true);paint(false,{[kind]:kind==='letter'?letterFromPanel():1})}
 function letterFromPanel(){try{return JSON.parse(localStorage.getItem('invito-letter-draft')||'{}')}catch{return {}}}
@@ -125,16 +171,74 @@ function edit(id){if(mode!=='edit')return;if(document.body.classList.contains('e
 async function copy(txt){
  try{await navigator.clipboard.writeText(txt);toast('복사했어요.')}catch{modal('복사할 내용',el('textarea',{readonly:true,value:txt}));body.querySelector('textarea').select()}
 }
-function lightbox(images,i){function show(at){modal('사진 '+(at+1)+' / '+images.length,el('img',{class:'large',src:images[at],alt:'갤러리 사진'}),el('div',{class:'actions'},btn('이전',()=>show(at-1),{disabled:at===0}),btn('다음',()=>show(at+1),{disabled:at===images.length-1}))) }show(i)}
-function link(){const u=new URL('./',location.href);u.searchParams.set('card',record.share.id);return u.href}
+function lightbox(images,i){
+ if(s.galleryLightbox===false)return;
+ const protect=Boolean(s.galleryProtect);
+ if(protect){
+  dlg.classList.add('lightbox-protected');
+  const stopCtx=e=>e.preventDefault();
+  const stopWheel=e=>{if(e.ctrlKey)e.preventDefault()};
+  const stopPinch=e=>{if(e.touches&&e.touches.length>1)e.preventDefault()};
+  dlg.addEventListener('contextmenu',stopCtx);
+  dlg.addEventListener('wheel',stopWheel,{passive:false});
+  dlg.addEventListener('touchmove',stopPinch,{passive:false});
+  dlg.addEventListener('close',()=>{
+   dlg.classList.remove('lightbox-protected');
+   dlg.removeEventListener('contextmenu',stopCtx);
+   dlg.removeEventListener('wheel',stopWheel);
+   dlg.removeEventListener('touchmove',stopPinch);
+  },{once:true});
+ }
+ function show(at){
+  const img=el('img',{class:'large'+(protect?' protected':''),src:images[at],alt:'갤러리 사진',...(protect?{draggable:'false'}:{})});
+  let visual=img;
+  if(protect){
+   const stage=el('div',{class:'lightbox-stage protected'},img,el('div',{class:'lightbox-shield','aria-hidden':'true'}));
+   const stop=e=>e.preventDefault();
+   stage.addEventListener('contextmenu',stop);
+   stage.addEventListener('dragstart',stop);
+   stage.addEventListener('gesturestart',stop);
+   stage.addEventListener('gesturechange',stop);
+   stage.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+   stage.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+   visual=stage;
+  }
+  modal('사진 '+(at+1)+' / '+images.length,visual,el('div',{class:'actions'},btn('이전',()=>show(at-1),{disabled:at===0}),btn('다음',()=>show(at+1),{disabled:at===images.length-1})));
+ }
+ show(i);
+}
+function permanentLink(){const u=new URL('./',location.href);u.searchParams.set('card',record.share.id);return u.href}
+function link(){
+ if(record?.share?.slug)return new URL('./'+encodeURIComponent(record.share.slug),location.href).href;
+ return permanentLink();
+}
 function sharedDialog(){
- const url=link(),input=el('input',{readonly:true,value:url,'aria-label':'하객용 링크'});
- modal('청첩장을 저장했어요',el('p',{},'아래 링크를 하객에게 보내 주세요.'),input,el('div',{class:'actions'},btn('링크 복사',()=>copy(url),{class:'primary'}),btn('청첩장 열기',()=>window.open(url,'_blank','noopener')),btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}})));
+ const url=link(),perm=permanentLink(),hasSlug=Boolean(record?.share?.slug);
+ const input=el('input',{readonly:true,value:url,'aria-label':'하객용 링크'});
+ const qr=qrCanvas(url,7);qr.className='qr-preview share-qr-mini';
+ const fname='invito-qr-'+(record?.share?.slug||record?.share?.id||'card')+'.png';
+ modal('청첩장을 저장했어요',
+  el('p',{},'아래 링크를 하객에게 보내 주세요.'),
+  input,
+  hasSlug&&el('div',{class:'share-perm-row'},el('small',{class:'muted'},'고유 링크도 계속 열려요: '+perm),btn('고유 링크 복사',()=>copy(perm),{class:'mini-reset'})),
+  el('div',{class:'actions'},
+   btn('링크 복사',()=>copy(url),{class:'primary'}),
+   btn('청첩장 열기',()=>window.open(url,'_blank','noopener')),
+   btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}})),
+  el('div',{class:'share-qr-box'},qr,btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(url,16).toDataURL('image/png'),fname))));
 }
 async function publish(){
  if(busy)return;busy=true;$('save').disabled=true;const submit=body.querySelector('button.primary');if(submit)submit.disabled=true;
  try{
-  const before=s,hoisted=await hoistMedia(s);if(s===before)s=hoisted;
+  const before=s;
+  let prep=s;
+  if(s.shareMode!=='사진 없이'){
+   const src=s.shareMode==='다른 사진'?s.sharePhoto:s.coverPhoto;
+   if(src&&(s.shareRatio&&s.shareRatio!=='기본'||Number(s.sharePosX??50)!==50||Number(s.sharePosY??50)!==50)){
+    try{const rendered=await renderShareCover(src,s.shareRatio,s.sharePosX,s.sharePosY);prep={...s,shareRendered:rendered}}catch{prep={...s,shareRendered:''}}
+   }else if(s.shareRendered){prep={...s,shareRendered:''}}
+  }else if(s.shareRendered){prep={...s,shareRendered:''}}
+  const hoisted=await hoistMedia(prep);if(s===before)s=hoisted;
   const payload=hoisted;await saveLocal();const previous=record.share;
   const req=await api(previous?'/'+previous.id:'',previous?'PUT':'POST',{data:payload,version:previous?.version},previous?.owner);
   record={...record,share:{...previous,...req}};dirty=s!==payload;await saveLocal();status();sharedDialog();
@@ -153,11 +257,39 @@ async function library(){
 async function responses(){
  if(!record?.share)return modal('받은 응답',el('p',{},'청첩장을 저장하고 하객용 링크를 보내면 여기에 응답이 모입니다.'));
  const n=modal('받은 응답',el('p',{},'불러오는 중…'));
- try{const {items}=await api('/'+record.share.id+'/responses','GET',null,record.share.owner);if(n!==modalSession)return;const m=summary(items);modal('받은 응답',el('div',{class:'rsvp-summary'},...[['참석',m.yes+'명 응답'],['총 인원',m.guests+'명'],['불참',m.no],['식사',m.meal],['버스',m.bus],['방명록',m.book]].map(([k,v])=>el('div',{},el('small',{},k),el('b',{},String(v))))),btn('엑셀(CSV) 내려받기',()=>download(URL.createObjectURL(new Blob([csv(items)],{type:'text/csv;charset=utf-8'})),'invito-응답-'+new Date().toISOString().slice(0,10)+'.csv'),{class:'primary'}),...(items.length?items.map(x=>el('div',{class:'reply'},el('b',{},x.name),x.kind==='snap'?el('img',{class:'large',src:x.message,alt:'하객 사진'}):el('p',{},x.message),el('small',{},x.kind==='snap'?'하객 사진':x.kind==='book'?'방명록':'참석 응답 · '+x.guests+'명'))):[el('p',{},'아직 받은 응답이 없어요.')]))}catch(e){toast(e.message)}
+ try{
+  const {items}=await api('/'+record.share.id+'/responses','GET',null,record.share.owner);
+  if(n!==modalSession)return;
+  const m=summary(items);
+  const stats=[['참석',m.yes+'명 응답'],['총 인원',m.guests+'명'],['불참',m.no],['식사',m.meal],['버스',m.bus],['방명록',m.book]];
+  if(m.shuttle)stats.push(['셔틀',m.shuttle]);
+  if(m.reception)stats.push(['피로연',m.reception]);
+  if(m.afterparty)stats.push(['애프터파티',m.afterparty]);
+  const delOwner=async item=>{
+   if(!item.id)return;
+   try{
+    await api('/'+record.share.id+'/responses/'+item.id,'DELETE',null,record.share.owner);
+    toast('응답을 삭제했어요.');
+    responses();
+   }catch(e){toast(e.message)}
+  };
+  modal('받은 응답',
+   el('div',{class:'rsvp-summary'},...stats.map(([k,v])=>el('div',{},el('small',{},k),el('b',{},String(v))))),
+   btn('엑셀(CSV) 내려받기',()=>download(URL.createObjectURL(new Blob([csv(items)],{type:'text/csv;charset=utf-8'})),'invito-응답-'+new Date().toISOString().slice(0,10)+'.csv'),{class:'primary'}),
+   ...(items.length?items.map(x=>el('div',{class:'reply'},
+    el('div',{class:'reply-head'},el('b',{},x.name),x.id&&btn('삭제',()=>delOwner(x),{class:'reply-del'})),
+    x.kind==='snap'?el('img',{class:'large',src:x.message,alt:'하객 사진'}):el('p',{},x.message),
+    el('small',{},x.kind==='snap'?'하객 사진':x.kind==='book'?'방명록':'참석 응답 · '+x.guests+'명'))):[el('p',{},'아직 받은 응답이 없어요.')]));
+ }catch(e){toast(e.message)}
 }
 async function guest(kind){
  const preview=mode!=='view',en=langOf(s)==='en',L=(ko,e)=>en?e:ko;
- const card=params.get('card');const name=el('input',{required:true,maxlength:40,placeholder:L('성함','Name'),'aria-label':L('성함','Name')});
+ const card=currentCardId();
+ if(kind==='rsvp'&&!preview&&isRsvpDeadlinePassed(s.rsvpDeadline)){
+  toast(L('참석 응답 기간이 마감되었어요.','RSVP is closed.'));
+  return;
+ }
+ const name=el('input',{required:true,maxlength:40,placeholder:L('성함','Name'),'aria-label':L('성함','Name')});
  const seg=(label,opts)=>{const box=el('div',{class:'seg',role:'radiogroup','aria-label':label});let val=opts[0];opts.forEach((o,i)=>{const b=btn(o,()=>{val=o;box.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));box.dispatchEvent(new Event('change'))},{class:i?'':'active'});box.append(b)});box.value=()=>val;return el('div',{class:'field'},el('span',{},label),box)};
  const send=el('button',{type:'submit',class:'primary'},preview?L('보내기 (미리보기)','Send (preview)'):L('보내기','Send')),list=el('div');
  let form,collect;
@@ -169,22 +301,103 @@ async function guest(kind){
   const dogSt=s.guestbookStyle==='강아지 카드'?stationeryWrite(s,{name,lang:langOf(s)}):null;
   if(dogSt){send.textContent=preview?L('마당에 놓기 (미리보기)','Post (preview)'):L('마당에 편지 놓기','Post to the garden');send.classList.add('dl-send');form=el('form',{class:'dl-form'},dogSt.node,s.guestbookPrivate&&el('p',{class:'muted'},L('🔒 이 방명록은 신랑·신부만 볼 수 있어요.','🔒 Only the couple can read these messages.')),el('div',{class:'actions'},send));collect=()=>({message:dogSt.message.value,guests:dogSt.value()})}
  }else{
-  const attend=seg(L('참석 여부','Attendance'),[L('참석합니다','Attending'),L('참석이 어렵습니다','Can\'t make it')]),side=seg(L('어느 쪽 하객인가요','Guest of'),[L('신랑측','Groom'),L('신부측','Bride')]);
-  const count=el('input',{type:'number',min:1,max:20,value:1,required:true,'aria-label':L('참석 인원','Party size')});
-  const meal=s.rsvpMeal&&seg(L('식사','Meal'),[L('식사 O','Meal O'),L('식사 X','Meal X'),L('미정','Not sure')]);
-  const bus=s.rsvpBus&&seg(L('대절버스','Shuttle bus'),[L('버스 X','Bus X'),L('버스 O','Bus O')]);
-  form=el('form',{class:'rsvp-form'},el('label',{class:'field'},L('성함','Name'),name),attend,side,el('label',{class:'field'},L('본인 포함 인원','Party size incl. you'),count),meal,bus,el('div',{class:'actions'},send));
-  attend.querySelector('.seg').addEventListener('change',()=>{const no=attend.querySelector('.seg').value().includes('어렵')||attend.querySelector('.seg').value().includes('make');count.disabled=no});
+  const attend=seg(L('참석 여부','Attendance'),[L('참석합니다','Attending'),L('참석이 어렵습니다','Can\'t make it')]);
+  const side=seg(L('어느 쪽 하객인가요','Guest of'),[L('신랑측','Groom'),L('신부측','Bride')]);
+  const useCompCount=Boolean(s.rsvpCompanionCount);
+  const count=el('input',{type:'number',min:useCompCount?0:1,max:useCompCount?19:20,value:useCompCount?0:1,required:true,'aria-label':useCompCount?L('동행인 수','Companions'):L('참석 인원','Party size')});
+  const countTotal=useCompCount?el('small',{class:'muted rsvp-total-hint'},L('본인 포함 총 1명','Total incl. you: 1')):null;
+  if(useCompCount)count.addEventListener('input',()=>{const c=Math.max(0,Math.min(19,Math.trunc(Number(count.value)||0)));countTotal.textContent=L(`본인 포함 총 ${c+1}명`,`Total incl. you: ${c+1}`)});
+  const countWrap=el('label',{class:'field'},useCompCount?L('동행인 수 (본인 제외)','Companions (excl. you)'):L('본인 포함 인원','Party size incl. you'),count,countTotal);
+  const compNameIn=s.rsvpCompanionName?el('input',{type:'text',maxlength:80,placeholder:L('예: 김철수, 이영희','e.g. Jane Doe'),'aria-label':L('동행인 성함','Companion names')}):null;
+  const compNameWrap=compNameIn?el('label',{class:'field'},L('동행인 성함','Companion names'),compNameIn):null;
+  const meal=s.rsvpMeal?seg(L('식사','Meal'),[L('식사 O','Meal O'),L('식사 X','Meal X'),L('미정','Not sure')]):null;
+  const mealAdults=s.rsvpMeal&&s.rsvpMealSplit?el('input',{type:'number',min:0,max:20,value:1,'aria-label':L('어른 식사 인원','Adult meals')}):null;
+  const mealKids=s.rsvpMeal&&s.rsvpMealSplit?el('input',{type:'number',min:0,max:20,value:0,'aria-label':L('아이 식사 인원','Child meals')}):null;
+  const mealSplitWrap=mealAdults?el('div',{class:'fields rsvp-meal-split'},el('label',{class:'field'},L('식사 · 어른','Meals · Adults'),mealAdults),el('label',{class:'field'},L('식사 · 아이','Meals · Children'),mealKids)):null;
+  const mealWrap=meal?el('div',{class:'rsvp-group'},meal,mealSplitWrap):null;
+  const shuttle=s.rsvpShuttle?seg(L('셔틀버스','Shuttle'),[L('셔틀 X','Shuttle X'),L('셔틀 O','Shuttle O')]):null;
+  const bus=s.rsvpBus?seg(L('전세버스','Charter bus'),[L('버스 X','Bus X'),L('버스 O','Bus O')]):null;
+  const reception=s.rsvpReception?seg(L('피로연 참석','Reception'),[L('피로연 X','Reception X'),L('피로연 O','Reception O')]):null;
+  const afterparty=s.rsvpAfterparty?seg(L('애프터파티 참석','Afterparty'),[L('애프터파티 X','Afterparty X'),L('애프터파티 O','Afterparty O')]):null;
+  const customMap=new Map(),customCollectors=[];
+  for(const q of (s.rsvpQuestions||[])){
+   if(!q.label||!q.label.trim())continue;
+   if(q.type==='choice'&&Array.isArray(q.options)&&q.options.length){
+    const opts=q.required?q.options:[L('선택 안 함','None'),...q.options];
+    const node=seg(q.label+(q.required?' *':''),opts);
+    customMap.set(q.id,node);
+    customCollectors.push(()=>{const val=node.querySelector('.seg').value();return {label:q.label,answer:(!q.required&&val===opts[0])?'':val}});
+   }else{
+    const inp=el('input',{type:'text',maxlength:120,required:Boolean(q.required),placeholder:L('답변을 입력해 주세요','Your answer'),'aria-label':q.label});
+    const node=el('label',{class:'field'},q.label+(q.required?' *':''),inp);
+    customMap.set(q.id,node);
+    customCollectors.push(()=>({label:q.label,answer:inp.value}));
+   }
+  }
+  const blocks={attend,side,guests:countWrap,companion:compNameWrap,meal:mealWrap,shuttle,bus,reception,afterparty};
+  const ordered=cleanRsvpOrder(s.rsvpOrder,s.rsvpQuestions).map(k=>blocks[k]||customMap.get(k)).filter(Boolean);
+  form=el('form',{class:'rsvp-form'},
+   s.rsvpDeadline&&el('p',{class:'muted'},L(`응답 마감일: ${s.rsvpDeadline.replaceAll('-','. ')}`,`RSVP deadline: ${s.rsvpDeadline}`)),
+   el('label',{class:'field'},L('성함','Name'),name),
+   ...ordered,
+   el('div',{class:'actions'},send));
   const v=n=>n?n.querySelector('.seg').value():'';
-  collect=()=>{const no=count.disabled;return {message:[v(attend),v(side),no?'':v(meal),no?'':v(bus)].join(' · '),guests:no?0:+count.value}};
+  const syncEnabled=()=>{
+   const no=v(attend).includes('어렵')||v(attend).toLowerCase().includes('make');
+   count.disabled=no;
+   if(compNameIn)compNameIn.disabled=no;
+   const mealOff=no||(meal&&v(meal)!==L('식사 O','Meal O'));
+   if(mealAdults)mealAdults.disabled=mealOff;
+   if(mealKids)mealKids.disabled=mealOff;
+   for(const grp of [mealWrap,shuttle,bus,reception,afterparty]){
+    if(grp)grp.classList.toggle('is-disabled',no);
+   }
+  };
+  attend.querySelector('.seg').addEventListener('change',syncEnabled);
+  meal?.querySelector('.seg')?.addEventListener('change',syncEnabled);
+  syncEnabled();
+  collect=()=>{
+   const no=count.disabled;
+   const rawCount=Math.trunc(Number(count.value)||0);
+   const totalGuests=no?0:(useCompCount?Math.max(1,Math.min(20,rawCount+1)):Math.max(1,Math.min(20,rawCount)));
+   const mealVal=v(meal);
+   const mealIsYes=mealVal===L('식사 O','Meal O');
+   const msg=formatRsvpMessage({
+    attend:v(attend),
+    side:v(side),
+    meal:mealVal,
+    bus:v(bus),
+    noAttend:no,
+    companionCount:useCompCount?Math.max(0,Math.min(19,rawCount)):null,
+    companionName:compNameIn?compNameIn.value:'',
+    mealSplit:Boolean(mealAdults&&mealIsYes),
+    mealAdults:mealAdults?mealAdults.value:null,
+    mealKids:mealKids?mealKids.value:null,
+    shuttle:v(shuttle),
+    reception:v(reception),
+    afterparty:v(afterparty),
+    customAnswers:customCollectors.map(fn=>fn())
+   });
+   return {message:msg,guests:totalGuests};
+  };
  }
  modal(kind==='book'?(s.guestbookStyle==='강아지 카드'?L('강아지 편지 쓰기','Puppy letter'):L('방명록','Guestbook')):L('참석 여부 전하기','RSVP'),preview?el('p',{class:'muted'},'미리보기예요. 실제 전송은 하객용 링크에서 돼요.'):'',form,list);
  if(kind==='book'&&s.guestbookStyle==='강아지 카드')stationery();
- if(kind==='book'&&!preview&&!s.guestbookPrivate&&s.guestbookStyle!=='강아지 카드'){try{const res=await api('/'+card+'/responses');list.append(...res.items.map(x=>el('div',{class:'reply'},el('b',{},x.name),el('p',{},x.message))))}catch(e){toast(e.message)}}
+ if(kind==='book'&&!preview&&!s.guestbookPrivate&&s.guestbookStyle!=='강아지 카드'){
+  const loadPopupList=async()=>{
+   try{
+    const res=await api('/'+encodeURIComponent(card)+'/responses');
+    list.replaceChildren(...res.items.map(x=>el('div',{class:'reply'},
+     el('div',{class:'reply-head'},el('b',{},x.name),s.guestbookHasAdmin&&x.id&&btn(L('삭제','Delete'),()=>promptAdminDelete(x,()=>{fillGuestbook($('paper').firstChild)}),{class:'reply-del'})),
+     el('p',{},x.message))));
+   }catch(e){toast(e.message)}
+  };
+  loadPopupList();
+ }
  form.onsubmit=async e=>{e.preventDefault();const data=collect();
   if(hasProfanity(name.value+' '+data.message)){toast(L('따뜻한 말로 다시 적어 주세요. 부적절한 표현이 있어요.','Please keep it kind — some words aren\'t allowed.'));return}
   if(preview){toast('미리보기라 전송하지 않았어요.');dlg.close();return}
-  send.disabled=true;try{await api('/'+card+'/responses','POST',{kind,name:name.value,...data});dlg.close();toast(L('전달했어요.','Sent. Thank you!'));if(kind==='book')fillGuestbook($('paper').firstChild)}catch(err){toast(err.message)}finally{send.disabled=false}};
+  send.disabled=true;try{await api('/'+encodeURIComponent(card)+'/responses','POST',{kind,name:name.value,...data});dlg.close();toast(L('전달했어요.','Sent. Thank you!'));if(kind==='book')fillGuestbook($('paper').firstChild)}catch(err){toast(err.message)}finally{send.disabled=false}};
 }
 async function snap(){
  if(mode!=='view')return modal('하객 사진',el('p',{},'하객은 공유 링크에서 예식 사진을 보낼 수 있어요.'));
@@ -192,7 +405,7 @@ async function snap(){
  const send=el('button',{type:'submit',class:'primary'},'사진 보내기');
  const form=el('form',{},el('label',{class:'field'},'성함',name),el('label',{class:'field'},'사진 한 장',file),el('div',{class:'actions'},send));
  modal('신랑·신부에게 사진 보내기',form);
- form.onsubmit=async e=>{e.preventDefault();send.disabled=true;try{const message=await imageFile(file.files[0]);await api('/'+params.get('card')+'/responses','POST',{kind:'snap',name:name.value,message,guests:0});dlg.close();toast('사진을 전달했어요.')}catch(err){toast(err.message)}finally{send.disabled=false}};
+ form.onsubmit=async e=>{e.preventDefault();send.disabled=true;try{const message=await imageFile(file.files[0]);await api('/'+encodeURIComponent(currentCardId())+'/responses','POST',{kind:'snap',name:name.value,message,guests:0});dlg.close();toast('사진을 전달했어요.')}catch(err){toast(err.message)}finally{send.disabled=false}};
 }
 function assist(){
  const p=$('assistantPanel');p.hidden=!p.hidden;$('assist').textContent=p.hidden?'✦ AI 켜기':'✦ 입력 도우미 끄기';if(p.hidden)return;
@@ -230,7 +443,13 @@ function toggleTheme(){
  applyTheme();
 }
 function stationery(){dlg.classList.add('stationery');dlg.addEventListener('close',()=>dlg.classList.remove('stationery'),{once:true})}
-function readDog(note){const en=langOf(s)==='en';if(s.guestbookPrivate&&(mode==='view'||!note.ownerView))note={...note,locked:true};modal(en?'A puppy letter':'강아지 편지',stationeryRead(s,note,langOf(s)),el('div',{class:'actions'},btn(en?'Close':'닫기',()=>dlg.close(),{class:'primary dl-send'})));stationery()}
+function readDog(note){
+ const en=langOf(s)==='en';
+ if(s.guestbookPrivate&&(mode==='view'||!note.ownerView))note={...note,locked:true};
+ const del=mode==='view'&&s.guestbookHasAdmin&&note.id&&!note.sample?btn(en?'Delete':'삭제',()=>promptAdminDelete(note,()=>fillGuestbook($('paper').firstChild))):null;
+ modal(en?'A puppy letter':'강아지 편지',stationeryRead(s,note,langOf(s)),el('div',{class:'actions'},del,btn(en?'Close':'닫기',()=>dlg.close(),{class:'primary dl-send'})));
+ stationery();
+}
 function addSticker(kind,src,text){
  const list=Array.isArray(s.stickers)?s.stickers:[];if(list.length>=40)return toast('스티커는 40개까지 붙일 수 있어요.');
  const scr=$('screen'),root=$('paper').querySelector('.invitation');let sec='cover',y=50;
@@ -238,15 +457,39 @@ function addSticker(kind,src,text){
  const st={id:newId(),kind,sec,x:50+Math.round(Math.random()*16-8),y,size:kind==='img'?26:kind==='emoji'?14:16,rot:Math.round(Math.random()*20-10),...(src?{src}:{}),...(kind==='emoji'?{text:cleanEmoji(text)}:{})};if(kind==='emoji'&&!st.text)return toast('붙일 이모티콘을 입력해 주세요.');
  selectSticker(st.id);patch({stickers:[...list,st]},true);toast('붙였어요. 미리보기에서 끌어서 원하는 곳에 옮겨 보세요.');
 }
-const act={state:()=>s,readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
+function replayOpening(){
+ if(s.openingType==='없음'&&s.mood==='없음'){toast('인트로 화면 또는 표지 글씨 등장을 먼저 선택해 주세요.');return}
+ if(matchMedia('(max-width:760px)').matches&&!document.body.classList.contains('expanded'))expand(true,true);
+ const scr=$('screen');if(scr)scr.scrollTop=0;
+ paint(true,s.openingType!=='없음'?{opening:1}:null);
+}
+const act={state:()=>s,shareId:()=>record?.share?.id||'',shareSlug:()=>record?.share?.slug||'',readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),replayOpening,play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
 applyTheme();$('theme').onclick=toggleTheme;$('save').onclick=save;$('library').onclick=library;$('brand').onclick=library;$('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);$('expand').onclick=()=>expand();$('mPreview').onclick=()=>expand(true);$('assist').onclick=assist;$('mAssist').onclick=()=>{if($('assistantPanel').hidden)assist();$('assistantPanel').scrollIntoView({block:'center'});$('assistantPanel').querySelector('input')?.focus()};
 $('help').onclick=()=>modal('청첩장 사용법',el('p',{},'1. 오른쪽 꾸미기에서 템플릿, 색, 한글 글씨를 고르세요.\n2. 왼쪽 청첩장 구성에서 넣을 칸을 추가하고, 내용을 고치고, 끌어서 순서를 바꾸세요.\n3. 고정하면 그 칸은 제자리에 머뭅니다. 표지는 처음에 맨 위가 고정되어 있어요.\n4. 사용법 옆에서 화이트·다크 화면을 바꿀 수 있어요. 저장을 누르면 하객용 링크가 만들어집니다.'),el('div',{class:'actions'},btn('편집하기',()=>dlg.close(),{class:'primary'})));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.open&&document.body.classList.contains('expanded'))expand(false);if(mode!=='edit'||dlg.open||/INPUT|TEXTAREA/.test(e.target.tagName))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)travel(redo,undo);else travel(undo,redo)}});
 async function boot(){
- if(params.has('card')){
-  mode='view';document.body.classList.add('public');try{const res=await api('/'+encodeURIComponent(params.get('card')));s=normalizeState(res.data);document.title=s.shareTitle||s.groom+' ♥ '+s.bride+' 결혼합니다';if(s.noZoom)document.querySelector('meta[name=viewport]')?.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');paint(true);
-  if(s.music!=='없음'){const b=btn('♫ 음악 재생',async()=>{try{if(playing)stopMusic();else await playMusic(s);playing=!playing;b.textContent=playing?'Ⅱ 음악 정지':'♫ 음악 재생'}catch{toast('음악을 재생할 수 없어요.')}},{class:'music-toggle'});document.body.append(b)}
-  }catch(err){$('paper').replaceChildren(el('div',{class:'error'},err.message))}return;
+ const cardId=currentCardId();
+ if(cardId){
+  mode='view';document.body.classList.add('public');
+  try{
+   const res=await api('/'+encodeURIComponent(cardId));
+   s=normalizeState(res.data);
+   document.title=s.shareTitle||s.groom+' ♥ '+s.bride+' 결혼합니다';
+   if(s.noZoom)document.querySelector('meta[name=viewport]')?.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');
+   paint(true);
+   if(s.music!=='없음'){
+    const b=btn('♫ 음악 재생',null,{class:'music-toggle'});
+    const setPlaying=on=>{playing=on;b.textContent=on?'Ⅱ 음악 정지':'♫ 음악 재생'};
+    b.onclick=async()=>{
+     cancelAutoplay();
+     try{if(playing){stopMusic();setPlaying(false)}else{await playMusic(s);setPlaying(true)}}
+     catch{toast('음악을 재생할 수 없어요.')}
+    };
+    document.body.append(b);
+    if(s.musicAutoplay)autoplayMusic(s,setPlaying);
+   }
+  }catch(err){$('paper').replaceChildren(el('div',{class:'error'},err.message))}
+  return;
  }
  const all=await drafts();await loadRecord(all.find(r=>r.id===localStorage.getItem('lalaland-active'))||all[0]||fresh());
 }

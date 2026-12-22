@@ -1,5 +1,5 @@
 // invito 부가 기능: 인트로, 파티클, 예식 당일 안내, 개별 편지, 참석 응답 시트, QR, CSV, 비속어 확인
-import {el,btn} from './model.js';
+import {el,btn,openingConfig,coverNameInfo,coverDateText,isRsvpDeadlinePassed,parseRsvpMessage} from './model.js';
 import {UI} from './i18n.js';
 import qrcode from './vendor/qrcode/qrcode.mjs';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -43,14 +43,34 @@ function overlay(layer,cls,...kids){const o=el('div',{class:'overlay '+cls,role:
 function closer(o,res,delay=450){o.classList.add('out');setTimeout(()=>{o.remove();res()},reduced()?0:delay)}
 export function intro(layer,s,type,tone){
  return new Promise(res=>{
-  const tc=tone==='accent'?s.accent:tone;const fg=dark(tc)?'#fff':'#1c1a19';
-  const names=el('div',{class:'intro-names'},el('b',{},s.groomEn||s.groom),el('i',{},'&'),el('b',{},s.brideEn||s.bride));
-  const date=el('p',{class:'intro-date'},s.date.replaceAll('-','. '));
-  const kids=type==='커튼'?[el('span',{class:'curtain l'}),el('span',{class:'curtain r'}),el('div',{class:'intro-text'},names,date)]:[el('div',{class:'intro-text'},el('span',{class:'intro-line'}),names,date)];
-  const o=overlay(layer,'intro intro-'+(type==='커튼'?'a':'b'),...kids);o.style.setProperty('--tone',tc);o.style.setProperty('--tone-fg',fg);
-  if(reduced()){setTimeout(()=>closer(o,res,0),900);return}
-  let done=false;const end=()=>{if(done)return;done=true;closer(o,res,900)};
-  o.onclick=end;setTimeout(end,2900);
+  const cfg=openingConfig({...s,openingTone:tone??s.openingTone});
+  const tc=cfg.bgColor;const fg=cfg.textColor||(dark(tc)?'#fff':'#1c1a19');
+  const ni=coverNameInfo(s);
+  let mainNode;
+  if(cfg.text.trim()){
+   mainNode=el('p',{class:'intro-custom'},cfg.text.trim());
+  }else if(ni.custom){
+   mainNode=el('p',{class:'intro-custom'},ni.text.trim());
+  }else{
+   const pair=[s.groomEn||s.groom,s.brideEn||s.bride];
+   if(ni.brideFirst)pair.reverse();
+   mainNode=el('div',{class:'intro-names'},el('b',{},pair[0]),el('i',{},'&'),el('b',{},pair[1]));
+  }
+  const date=el('p',{class:'intro-date'},s.coverDateEn?coverDateText(s):String(s.date||'').replaceAll('-','. '));
+  const kids=type==='커튼'?[el('span',{class:'curtain l'}),el('span',{class:'curtain r'}),el('div',{class:'intro-text'},mainNode,date)]:[el('div',{class:'intro-text'},el('span',{class:'intro-line'}),mainNode,date)];
+  const o=overlay(layer,'intro intro-'+(type==='커튼'?'a':'b'),...kids);
+  o.style.setProperty('--tone',tc);
+  o.style.setProperty('--tone-fg',fg);
+  o.style.setProperty('--intro-size',cfg.fontSize+'px');
+  o.style.setProperty('--intro-speed',String(cfg.speed));
+  o.style.setProperty('--intro-dur',cfg.duration+'s');
+  const fadeMs=Math.round(900/cfg.speed);
+  const holdMs=Math.round(cfg.duration*1000);
+  let timer=0,done=false;
+  const finish=()=>{if(done)return;done=true;clearTimeout(timer);closer(o,res,reduced()?0:fadeMs)};
+  stopAll.push(()=>{if(!done){done=true;clearTimeout(timer);o.remove();res()}});
+  if(reduced()){timer=setTimeout(finish,Math.min(900,holdMs));return}
+  o.onclick=finish;timer=setTimeout(finish,holdMs);
  });
 }
 const enc=a=>encodeURIComponent(a||'');
@@ -61,7 +81,7 @@ export function dayGuide(layer,s,lang){
   const transit=s.dayTransit||(s.directions||[]).map(d=>[d.title,d.body].filter(Boolean).join(' · ')).join('\n');
   const o=overlay(layer,'day-guide',
    el('p',{class:'kicker'},'WEDDING DAY'),el('h3',{},t.day),el('p',{class:'lead'},t.dayLead),
-   el('div',{class:'venue-card'},el('b',{},s.venue),el('span',{},[s.hall,s.time].filter(Boolean).join(' · ')),s.address&&el('small',{},s.address)),
+   el('div',{class:'venue-card'},el('b',{},s.venue),el('span',{},[s.hall,s.hideTime?'':s.time].filter(Boolean).join(' · ')),s.address&&el('small',{},s.address)),
    el('div',{class:'map-links'},...maps.map(([n,href])=>el('a',{href,target:'_blank',rel:'noopener'},n))),
    s.dayParking&&el('div',{class:'info'},el('b',{},t.parking),el('p',{},s.dayParking)),
    transit&&el('div',{class:'info'},el('b',{},t.transit),el('p',{},transit)),
@@ -100,7 +120,7 @@ export function rsvpSheet(layer,s,lang,onReply){
 // ── 진입점: 그릴 때마다 호출 ──
 export async function mountExtras(root,s,{publicView=false,lang='ko',preview=null,act}={}){
  stopAll.forEach(f=>f());stopAll=[];
- const layer=layerFor(root);if(!preview)layer.querySelectorAll('.overlay').forEach(n=>n.remove());
+ const layer=layerFor(root);layer.querySelectorAll('.overlay').forEach(n=>n.remove());
  if(s.particles!=='없음')particles(s.particleScope==='전체'?layer:root.querySelector('.cover'),s.particles,s.particleScope==='전체'?'full':'cover-only');
  const q=new URLSearchParams(location.search);
  const queue=[];
@@ -109,7 +129,7 @@ export async function mountExtras(root,s,{publicView=false,lang='ko',preview=nul
   const L=q.get('letter')&&decodeLetter(q.get('letter'));if(L)queue.push({letter:L});
   if(s.openingType!=='없음')queue.push({opening:1});
   if(s.dayAuto!==false&&(todayKST()===s.date||q.get('day')==='1'))queue.push({day:1});
-  if(s.rsvpSheet&&s.rsvp&&!s.hidden.includes('guests')&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
+  if(s.rsvpSheet&&s.rsvp&&!(Array.isArray(s.hidden)&&s.hidden.includes('guests'))&&!isRsvpDeadlinePassed(s.rsvpDeadline)&&!sessionStorage.getItem('invito-rsvp-sheet'))queue.push({rsvp:1});
  }
  for(const step of queue){
   if(step.letter)await letterOverlay(layer,s,step.letter,lang);
@@ -127,15 +147,44 @@ export function qrCanvas(text,scale=10){
 }
 export function download(href,name){const a=el('a',{href,download:name});document.body.append(a);a.click();a.remove()}
 // ── 참석 응답 CSV ──
-export function parseRsvp(msg){const [attend='',side='',meal='',bus='']=String(msg).split(' · ');return {attend,side,meal,bus}}
+export function parseRsvp(msg){return parseRsvpMessage(msg)}
+const isAttendNo=a=>a.includes('어렵')||a.toLowerCase().includes("can't");
 export function summary(items){
- const r=items.filter(x=>x.kind==='rsvp');const yes=r.filter(x=>!parseRsvp(x.message).attend.includes('어렵'));
- return {total:r.length,yes:yes.length,no:r.length-yes.length,guests:yes.reduce((a,x)=>a+(+x.guests||0),0),meal:yes.filter(x=>parseRsvp(x.message).meal==='식사 O').length,bus:yes.filter(x=>parseRsvp(x.message).bus==='버스 O').length,book:items.filter(x=>x.kind==='book').length};
+ const r=items.filter(x=>x.kind==='rsvp');
+ const yes=r.filter(x=>!isAttendNo(parseRsvp(x.message).attend));
+ const parsed=yes.map(x=>parseRsvp(x.message));
+ return {
+  total:r.length,
+  yes:yes.length,
+  no:r.length-yes.length,
+  guests:yes.reduce((a,x)=>a+(+x.guests||0),0),
+  meal:parsed.filter(p=>p.meal==='식사 O'||p.meal==='Meal O').length,
+  bus:parsed.filter(p=>p.bus==='버스 O'||p.bus==='Bus O').length,
+  shuttle:parsed.filter(p=>/^(셔틀|Shuttle)\s*O$/i.test(p.shuttle)).length,
+  reception:parsed.filter(p=>/^(피로연|Reception)\s*O$/i.test(p.reception)).length,
+  afterparty:parsed.filter(p=>/^(애프터파티|Afterparty)\s*O$/i.test(p.afterparty)).length,
+  book:items.filter(x=>x.kind==='book').length
+ };
 }
 export function csv(items){
  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const rows=[['구분','성함','참석 여부','측','인원','식사','대절버스','메시지','작성 시각']];
- for(const x of items){if(x.kind==='snap')continue;const p=x.kind==='rsvp'?parseRsvp(x.message):{};rows.push([x.kind==='rsvp'?'참석 응답':'방명록',x.name,p.attend,p.side,x.kind==='rsvp'?x.guests:'',p.meal,p.bus,x.kind==='book'?x.message:'',new Date(x.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})])}
+ const rows=[['구분','성함','참석 여부','측','인원','식사','대절버스','메시지','작성 시각','추가 응답']];
+ for(const x of items){
+  if(x.kind==='snap')continue;
+  const p=x.kind==='rsvp'?parseRsvp(x.message):{};
+  rows.push([
+   x.kind==='rsvp'?'참석 응답':'방명록',
+   x.name,
+   p.attend||'',
+   p.side||'',
+   x.kind==='rsvp'?x.guests:'',
+   p.meal||'',
+   p.bus||'',
+   x.kind==='book'?x.message:'',
+   new Date(x.created*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),
+   x.kind==='rsvp'?(p.extraText||''):''
+  ]);
+ }
  return '\uFEFF'+rows.map(r=>r.map(esc).join(',')).join('\r\n');
 }
 // ── 비속어 확인 (간단한 목록 기반) ──

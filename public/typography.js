@@ -38,3 +38,35 @@ export function applyInfoStyle(root,cfg){
  }
  return root;
 }
+
+export function applyCoverTextStyle(cover,cfg){
+ if(!cover||!cfg||typeof cfg!=='object')return cover;
+ const applyArea=(nodes,style,childNodes=[])=>{
+  if(!style||typeof style!=='object')return;
+  const font=style.font&&fontCss(style.font);
+  const weight=style.weight?String(style.weight):'';
+  const color=style.color||'';
+  const tracking=style.tracking!=null?(style.tracking/100)+'em':'';
+  const leading=style.leading!=null?String(style.leading/100):'';
+  for(const n of nodes){
+   if(font)n.style.fontFamily=font;
+   if(weight)n.style.fontWeight=weight;
+   if(color)n.style.color=color;
+   if(tracking)n.style.letterSpacing=tracking;
+   if(leading)n.style.lineHeight=leading;
+  }
+  for(const c of childNodes){
+   if(font)c.style.fontFamily=font;
+   if(weight&&c.tagName!=='I')c.style.fontWeight=weight;
+   if(color)c.style.color=color;
+  }
+ };
+ applyArea(
+  cover.querySelectorAll('.en-names,.ss-names,h1:not(.sr-only),.cover-custom-name'),
+  cfg.name,
+  cover.querySelectorAll('.en-names span,.ss-names span,.ss-names i,h1:not(.sr-only) span,.cover-custom-name span')
+ );
+ applyArea(cover.querySelectorAll('.date'),cfg.date);
+ applyArea(cover.querySelectorAll('.venue,.hall'),cfg.venue,cover.querySelectorAll('.venue span'));
+ return cover;
+}
