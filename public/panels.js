@@ -1,4 +1,4 @@
-import {el,btn,labels,order,titles,templates,visibleTemplateIds,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,coverFonts,coverTypeOf,airyFadeDepthOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
+import {el,btn,labels,order,titles,templates,visibleTemplateIds,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,QUIZ_TYPES,QUIZ_WIN_RULES,DEFAULT_QUIZ_BODY,playableQuizItems,coverFonts,coverTypeOf,airyFadeDepthOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
 import {imageFileWithMeta,checkSlugApi} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples,quizSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
@@ -6,6 +6,7 @@ import {EMOJI_QUICK,cleanEmoji,STICKERS,stickerKeys,stickerImage,selectedSticker
 let coverStyleTab='name';
 let coverStyleOpen=false;
 let galleryFitIdx=-1;
+let quizEditIdx=-1;
 const GAL_MAX=30;
 const GAL_UPLOAD_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>';
 const GAL_DRAG_SVG='<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
@@ -281,7 +282,7 @@ export function panel(id,s,act){
    })),
    resetBtn=btn('이름 색상 초기화',()=>change('nameColors',{},true),{class:'ty-reset',disabled:!hasAny}));
  }
- if(titles[id])add(el('div',{class:'fields'},field(id+'Title','제목','text',titles[id]),field(id+'Sub','부제','text',labels[id])),check(id+'NoTitle','제목 없이'));
+ if(titles[id]&&id!=='quiz')add(el('div',{class:'fields'},field(id+'Title','제목','text',titles[id]),field(id+'Sub','부제','text',labels[id])),check(id+'NoTitle','제목 없이'));
  switch(id){
  case 'template':
   add(el('div',{class:'template-grid'},...visibleTemplateIds.map(i=>{
@@ -876,18 +877,39 @@ case 'wreath':{
   const delQ=i=>setItems(items().filter((_,j)=>j!==i),true);
   const addQ=()=>{
    const cur=items();if(cur.length>=QUIZ_MAX_ITEMS)return;
-   setItems([...cur,{question:'',options:['',''],answer:0,explanation:''}],true);
+   quizEditIdx=cur.length;
+   setItems([...cur,{question:'',options:['','','',''],answer:0,explanation:'',type:'객관식',winRule:'맞힌 사람 전원',timeLimit:0,answerText:''}],true);
   };
+  const ready=playableQuizItems(current).length;
+  const seg=(label,options,value,onPick)=>el('div',{class:'quiz-seg',role:'group','aria-label':label},...options.map(opt=>btn(opt,()=>onPick(opt),{class:opt===value?'active':''})));
+  add(
+   el('div',{class:'quiz-info'},el('b',{},'퀴즈쇼 안내 ⓘ'),el('p',{},'식장 스크린에 문제를 띄우고, 하객이 휴대폰으로 답하는 실시간 퀴즈예요.'),el('p',{},'식장에 스크린(TV·프로젝터)과 인터넷이 필요해요.')),
+   el('div',{class:'quiz-copy-box'},
+    el('label',{class:'field'},'제목',el('input',{type:'text',maxlength:40,value:s.quizTitle||'','placeholder':'하객 참여 미니 이벤트',oninput:e=>change('quizTitle',e.target.value)})),
+    el('label',{class:'field'},'내용',el('textarea',{rows:5,maxlength:400,value:s.quizBody||'',placeholder:DEFAULT_QUIZ_BODY,oninput:e=>change('quizBody',e.target.value)})),
+    el('div',{class:'field'},'문구 정렬',el('div',{class:'quiz-align'},...[['왼쪽','☰'],['가운데','≡'],['오른쪽','☰']].map(([v,ico])=>btn(ico,()=>change('quizAlign',v,true),{class:(s.quizAlign||'가운데')===v?'active':'','aria-label':v+' 정렬','aria-pressed':String((s.quizAlign||'가운데')===v)}))))),
+   el('div',{class:'quiz-make'},
+    el('div',{class:'quiz-make-head'},el('b',{},'✓ 문제 만들기'),el('span',{class:'quiz-ready'+(ready?' on':'')},ready?`준비 완료 · 문제 ${ready}개`:'문제를 준비해 주세요')),
+    el('div',{class:'quiz-rank-set'},
+     el('p',{},'퀴즈가 끝나면 최종 순위 공개하기 ⓘ'),
+     seg('순위 공개',['끄기','켜기'],s.quizRevealRank===false?'끄기':'켜기',v=>change('quizRevealRank',v==='켜기',true)),
+     el('label',{class:'quiz-topn'},'몇 등까지 공개할까요?',el('input',{type:'number',min:1,max:10,value:s.quizRankTop||3,'aria-label':'공개할 등수',oninput:e=>change('quizRankTop',Math.max(1,Math.min(10,Number(e.target.value)||3)))}),'등까지'),
+     el('p',{class:'muted'},'많이 맞힌 순, 같으면 답변 시간이 빠른 순입니다.'))));
+
   const listWrap=el('div',{class:'info-edit quiz-edit-list'});
   current.forEach((it,i)=>{
-   const card=el('div',{class:'info-card quiz-q-card','data-i':String(i)});
+   const card=el('div',{class:'info-card quiz-q-card'+(quizEditIdx===i?' is-edit':''),'data-i':String(i)});
    const handle=btn('⋮⋮',null,{class:'drag-handle info-handle','aria-label':(i+1)+'번 질문 순서 바꾸기',title:'끌어서 순서를 바꿔요'});
+   if(quizEditIdx!==i){
+    card.append(el('button',{type:'button',class:'quiz-sum',onclick:()=>{quizEditIdx=i;act.patch({},true)}},el('b',{},String(i+1)),el('span',{},it.question||'새 문제'),el('small',{},(it.type||'객관식')+' · '+(it.timeLimit?it.timeLimit+'초':'제한 없음'))),btn('삭제',()=>delQ(i),{class:'mini-reset'}));
+    bindInfoDrag(handle,card,listWrap,i,moveQ);
+    listWrap.append(card);
+    return;
+   }
    const head=el('div',{class:'info-card-head quiz-card-head'},
     handle,
-    el('strong',{class:'quiz-q-num'},'Q'+(i+1)),
+    el('strong',{class:'quiz-q-num'},String(i+1)),
     el('div',{class:'quiz-card-acts'},
-     btn('↑',()=>moveQ(i,i-1),{class:'mini-reset',disabled:i===0,'aria-label':'위로 이동',title:'위로 이동'}),
-     btn('↓',()=>moveQ(i,i+1),{class:'mini-reset',disabled:i===current.length-1,'aria-label':'아래로 이동',title:'아래로 이동'}),
      btn('삭제',()=>delQ(i),{class:'mini-reset'})));
    const optRows=it.options.map((opt,oi)=>{
     const isAns=it.answer===oi;
@@ -902,7 +924,7 @@ case 'wreath':{
      updItem(i,{options:nextOpts,answer:Math.max(0,nextAns)},true);
     };
     return el('div',{class:'quiz-opt-row'+(isAns?' is-ans':'')},
-     btn(isAns?'✓ 정답':'정답',pickAns,{class:'quiz-ans-btn'+(isAns?' active':''),'aria-pressed':String(isAns),'aria-label':`${i+1}번 문제 ${oi+1}번 보기를 정답으로 선택`}),
+     btn('',pickAns,{class:'quiz-radio'+(isAns?' active':''),'aria-pressed':String(isAns),'aria-label':`${i+1}번 문제 ${oi+1}번 보기를 정답으로 선택`}),
      el('input',{type:'text',maxlength:QUIZ_OPTION_MAX,value:opt||'',placeholder:(oi+1)+'번 보기','aria-label':`${i+1}번 문제 ${oi+1}번 보기`,oninput:e=>{
       const cur=items()[i];if(!cur)return;
       const nextOpts=cur.options.map((v,k)=>k===oi?e.target.value:v);
@@ -916,11 +938,17 @@ case 'wreath':{
    },{class:'mini-reset quiz-add-opt',disabled:it.options.length>=QUIZ_MAX_OPTIONS});
    card.append(
     head,
-    el('label',{class:'field'},'질문',el('input',{type:'text',maxlength:QUIZ_QUESTION_MAX,value:it.question||'',placeholder:'예: 두 사람이 처음 만난 계절은?',oninput:e=>updItem(i,{question:e.target.value},false)})),
-    el('div',{class:'quiz-opts-edit'},
-     el('div',{class:'quiz-opts-head'},el('small',{class:'muted'},'보기 (2~4개) · 정답 버튼을 눌러 지정해요'),addOpt),
-     ...optRows),
-    el('label',{class:'field'},'정답 해설 (선택)',el('input',{type:'text',maxlength:QUIZ_EXPLANATION_MAX,value:it.explanation||'',placeholder:'정답 확인 후 보여 줄 짧은 한마디',oninput:e=>updItem(i,{explanation:e.target.value},false)})));
+    el('div',{class:'field'},'종류',seg('종류',QUIZ_TYPES,it.type||'객관식',v=>updItem(i,{type:v},true))),
+    el('label',{class:'field'},'문제',el('input',{type:'text',maxlength:QUIZ_QUESTION_MAX,value:it.question||'',placeholder:'예: 두 사람이 처음 만난 계절은?',oninput:e=>updItem(i,{question:e.target.value},false)})),
+    (it.type||'객관식')==='주관식'
+     ?el('label',{class:'field'},'정답',el('input',{type:'text',maxlength:QUIZ_OPTION_MAX,value:it.answerText||'',placeholder:'주관식 정답',oninput:e=>updItem(i,{answerText:e.target.value},false)}))
+     :el('div',{class:'quiz-opts-edit'},
+      el('div',{class:'quiz-opts-head'},el('small',{class:'muted'},'보기 · 동그라미 = 정답'),addOpt),
+      ...optRows),
+    el('div',{class:'field'},'정답자 기준',seg('정답자 기준',QUIZ_WIN_RULES,it.winRule||'맞힌 사람 전원',v=>updItem(i,{winRule:v},true))),
+    el('div',{class:'field'},'제한 시간',seg('제한 시간',['제한 없음','10초','20초','30초'],it.timeLimit?it.timeLimit+'초':'제한 없음',v=>updItem(i,{timeLimit:v==='제한 없음'?0:Number(v.replace('초',''))},true))),
+    el('p',{class:'muted'},'진행자도 진행자 링크에서 미리 바꿀 수 있어요(나중에 바꾼 쪽이 적용돼요).'),
+    btn('수정 완료',()=>{quizEditIdx=-1;act.patch({},true)},{class:'quiz-done'}));
    bindInfoDrag(handle,card,listWrap,i,moveQ);
    listWrap.append(card);
   });
@@ -947,9 +975,8 @@ case 'wreath':{
    el('label',{class:'field'},'낮은 점수 (40% 미만)',el('textarea',{rows:2,maxlength:QUIZ_RESULT_MSG_MAX,value:res0.low,placeholder:DEFAULT_QUIZ_RESULTS.ko.low,oninput:e=>setRes('low',e.target.value)})),
    resResetBtn=btn('결과 문구 초기화',()=>change('quizResults',{high:'',mid:'',low:''},true),{class:'ty-reset',disabled:!hasCustomRes}));
   add(
-   el('p',{class:'muted'},'하객이 두 사람에 대한 퀴즈를 한 문제씩 풀고 점수를 확인할 수 있어요. 왼쪽 손잡이(⋮⋮)나 화살표로 질문 순서를 바꿀 수 있어요.'),
-   samples('샘플 퀴즈',Object.keys(quizSamples),n=>setItems(quizSamples[n].map(x=>({...x,options:[...x.options]})),true)),
    current.length?listWrap:el('p',{class:'muted quiz-edit-empty'},'아직 추가된 질문이 없어요. 샘플 퀴즈를 불러오거나 아래 버튼으로 질문을 추가해 보세요.'),
+   samples('샘플 퀴즈',Object.keys(quizSamples),n=>setItems(quizSamples[n].map(x=>({...x,options:[...x.options]})),true)),
    btn('+ 질문 추가하기',addQ,{disabled:current.length>=QUIZ_MAX_ITEMS}),
    resBox);
   break;}

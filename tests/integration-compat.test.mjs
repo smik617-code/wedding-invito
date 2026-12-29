@@ -425,24 +425,27 @@ test('end-to-end DOM check: Bundles 1, 2, 3, and 4 features render and interact 
  // Bundle 4 interactive quiz play-through in DOM
  const quizWrap=root.querySelector('[data-quiz]');
  assert.ok(quizWrap);
- assert.equal(quizWrap.querySelector('.quiz-q').textContent,'처음 만난 계절은?');
+ assert.equal(quizWrap.querySelector('.quiz-show-title').textContent,'하객 참여 미니 이벤트');
+ quizWrap.querySelector('.quiz-show-go').dispatch('click');
+ const quizStage=root.querySelector('.quiz-show-stage');
+ assert.equal(quizStage.querySelector('.quiz-q').textContent,'처음 만난 계절은?');
  // Pick correct option A (index 0)
- quizWrap.querySelectorAll('.quiz-opt')[0].dispatch('click');
- assert.ok(quizWrap.querySelector('.quiz-feedback.ok'));
+ quizStage.querySelectorAll('.quiz-opt')[0].dispatch('click');
+ assert.ok(quizStage.querySelector('.quiz-feedback.ok'));
  // Click next question
- quizWrap.querySelector('.quiz-next').dispatch('click');
- assert.equal(quizWrap.querySelector('.quiz-q').textContent,'좋아하는 여행지는?');
+ quizStage.querySelector('.quiz-next').dispatch('click');
+ assert.equal(quizStage.querySelector('.quiz-q').textContent,'좋아하는 여행지는?');
  // Pick correct option B (index 1)
- quizWrap.querySelectorAll('.quiz-opt')[1].dispatch('click');
- assert.ok(quizWrap.querySelector('.quiz-feedback.ok'));
+ quizStage.querySelectorAll('.quiz-opt')[1].dispatch('click');
+ assert.ok(quizStage.querySelector('.quiz-feedback.ok'));
  // Click see results
- quizWrap.querySelector('.quiz-next').dispatch('click');
- assert.equal(quizWrap.querySelector('.quiz-score b').textContent,'2');
- assert.equal(quizWrap.querySelector('.quiz-res-msg').textContent,'최고의 하객!');
- assert.equal(quizWrap.querySelectorAll('.quiz-review li.ok').length,2);
+ quizStage.querySelector('.quiz-next').dispatch('click');
+ assert.equal(quizStage.querySelector('.quiz-score b').textContent,'2');
+ assert.equal(quizStage.querySelector('.quiz-res-msg').textContent,'최고의 하객!');
+ assert.equal(quizStage.querySelectorAll('.quiz-review li.ok').length,2);
  // Click retry resets back to Q1
- quizWrap.querySelector('.quiz-retry').dispatch('click');
- assert.equal(quizWrap.querySelector('.quiz-q').textContent,'처음 만난 계절은?');
+ quizStage.querySelector('.quiz-retry').dispatch('click');
+ assert.equal(quizStage.querySelector('.quiz-q').textContent,'처음 만난 계절은?');
 });
 
 test('intro overlay applies custom text, colors, font size, speed, and duration',async()=>{

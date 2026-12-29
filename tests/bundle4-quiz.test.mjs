@@ -163,18 +163,49 @@ test('playableQuizItems filters incomplete questions and remaps answer index cle
  ];
  const playable = playableQuizItems(raw);
  assert.equal(playable.length, 2);
- assert.deepEqual(playable[0], {
-  question: '두 번째가 정답',
-  options: ['서울', '부산'],
-  answer: 1,
-  explanation: '부산!',
+ assert.equal(playable[0].question, '두 번째가 정답');
+ assert.deepEqual(playable[0].options, ['서울', '부산']);
+ assert.equal(playable[0].answer, 1);
+ assert.equal(playable[0].explanation, '부산!');
+ assert.equal(playable[0].type, '객관식');
+ assert.equal(playable[1].question, '정답 보기가 비어 있으면 0으로');
+ assert.deepEqual(playable[1].options, ['가', '나']);
+ assert.equal(playable[1].answer, 0);
+});
+
+test('quiz show settings and new question fields stay backward compatible', async () => {
+ const { applyQuizWinRules, quizDateNote, quizWinLimit } = await import('../public/model.js');
+ const legacy = normalizeState({ groom: '민수', bride: '지영', date: '2027-03-27' });
+ assert.equal(legacy.quizAlign, '가운데');
+ assert.equal(legacy.quizRevealRank, true);
+ assert.equal(legacy.quizRankTop, 3);
+ assert.equal(legacy.quizBody, '');
+ const cleaned = cleanQuizItems([{ question: '어디?', options: ['A', 'B'], answer: 1 }]);
+ assert.equal(cleaned[0].type, '객관식');
+ assert.equal(cleaned[0].winRule, '맞힌 사람 전원');
+ assert.equal(cleaned[0].timeLimit, 0);
+ const custom = normalizeState({
+  groom: '민수', bride: '지영', date: '2027-03-27',
+  quizAlign: '왼쪽', quizRevealRank: false, quizRankTop: 5, quizBody: '본문',
+  quiz: [{ question: '신혼여행지는?', type: '주관식', answerText: '제주', winRule: '선착순 1명', timeLimit: 20, options: ['', ''], answer: 0 }],
  });
- assert.deepEqual(playable[1], {
-  question: '정답 보기가 비어 있으면 0으로',
-  options: ['가', '나'],
-  answer: 0,
-  explanation: '',
- });
+ assert.equal(custom.quizAlign, '왼쪽');
+ assert.equal(custom.quizRevealRank, false);
+ assert.equal(custom.quizRankTop, 5);
+ assert.equal(custom.quiz[0].type, '주관식');
+ assert.equal(custom.quiz[0].timeLimit, 20);
+ assert.equal(quizWinLimit('선착순 1명'), 1);
+ assert.equal(quizDateNote('2027-03-27'), '퀴즈쇼는 3월 27일 행사 당일에 열려요.');
+ const ranked = applyQuizWinRules(
+  [{ question: 'Q', options: ['A', 'B'], answer: 0, winRule: '선착순 1명' }],
+  [
+   { id: 1, name: '먼저', elapsed: 900, created: 1, details: [{ correct: true }] },
+   { id: 2, name: '나중', elapsed: 400, created: 2, details: [{ correct: true }] },
+  ]
+ );
+ assert.equal(ranked[0].name, '먼저');
+ assert.equal(ranked[0].score, 1);
+ assert.equal(ranked[1].score, 0);
 });
 
 test('moveQuizItem reorders questions immutably without dropping items', () => {

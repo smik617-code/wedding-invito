@@ -1,4 +1,4 @@
-import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverIsBrideFirst,coverDateText,coverVenueInfo,airyFadeDepthOf,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed,playableQuizItems,gradeQuiz,DEFAULT_QUIZ_SAMPLES} from './model.js';
+import {el,btn,templates,fonts,bodyFonts,dateLabel,titles,labels,fontCss,coverTypeOf,photoFitOf,parseAccountBody,accountRole,coverNameInfo,coverIsBrideFirst,coverDateText,coverVenueInfo,airyFadeDepthOf,cleanHexColor,BG_GRADIENT_DIRS,openingConfig,cleanNameColors,splitTextByNames,isParentsBeforeInvitation,formatExtraDayDate,calendarMeta,galleryFitOf,isRsvpDeadlinePassed,playableQuizItems,gradeQuiz,DEFAULT_QUIZ_SAMPLES,DEFAULT_QUIZ_BODY,quizDateNote} from './model.js';
 import {applyInfoStyle,applySectionType,applyCoverTextStyle} from './typography.js';
 import {langOf,tr} from './i18n.js';
 import {placeStickers,dogCard} from './stickers.js';
@@ -91,7 +91,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  function block(id,...content){
   const node=bind(el('section',{class:'block '+id+(s.reveal?' rv':''),'data-sec':id}),id);
   const color=s.sectionColors?.[id];if(/^#[0-9a-f]{6}$/i.test(color||''))node.style.backgroundColor=color;
-  if(titles[id]&&!s[id+'NoTitle']){
+  if(titles[id]&&!s[id+'NoTitle']&&id!=='quiz'){
    const customTitle=typeof s[id+'Title']==='string'?s[id+'Title']:'';
    const customSub=typeof s[id+'Sub']==='string'?s[id+'Sub']:null;
    node.append(el('h2',{},customTitle||titles[id]));
@@ -445,13 +445,42 @@ export function invitation(s0,actions,publicView=false,opening=false){
   const customItems=playableQuizItems(s.quiz);
   const isSample=!customItems.length&&!publicView;
   const items=customItems.length?customItems:(publicView?[]:DEFAULT_QUIZ_SAMPLES);
-  if(!items.length){
-   return block('quiz',el('div',{class:'quiz-card quiz-empty'},el('p',{},T('아직 등록된 퀴즈가 없어요.'))));
+  const align={'왼쪽':'left','가운데':'center','오른쪽':'right'}[s.quizAlign]||'center';
+  const title=s.quizNoTitle?'':(typeof s.quizTitle==='string'&&s.quizTitle.trim()?s.quizTitle.trim():(lang==='en'?'Guest mini event':'하객 참여 미니 이벤트'));
+  const body=(typeof s.quizBody==='string'&&s.quizBody.trim())?s.quizBody:DEFAULT_QUIZ_BODY;
+  const teaser=el('div',{class:'quiz-show','data-quiz':'',style:{textAlign:align}},
+   title&&el('h2',{class:'quiz-show-title'},title),
+   el('p',{class:'quiz-show-body'},body),
+   el('img',{class:'quiz-show-art',src:'./assets/quiz-couple.svg',alt:'',width:160,height:120}),
+   btn([el('i',{class:'quiz-show-dot','aria-hidden':'true'}),'퀴즈쇼 참여하기'],e=>{e.stopPropagation();startQuiz()},{class:'quiz-show-go'}),
+   el('p',{class:'quiz-show-note'},quizDateNote(s.date,lang)));
+  const stage=el('div',{class:'quiz-show-stage',hidden:true});
+  const root=block('quiz',teaser,stage);
+  function startQuiz(){
+   if(!items.length){stage.hidden=false;stage.replaceChildren(el('p',{class:'quiz-show-note'},T('아직 등록된 퀴즈가 없어요.')));return}
+   teaser.hidden=true;stage.hidden=false;
+   playQuiz(stage,items,isSample);
   }
+  return root;
+ }
+ function playQuiz(wrap,items,isSample){
   const letters=['A','B','C','D'];
-  let step=0,finished=false;
+  let step=0,finished=false,timer=0,left=0;
   let selections=new Array(items.length).fill(null);
-  const wrap=el('div',{class:'quiz-card'+(isSample?' is-sample':''),'data-quiz':''});
+  const started=Date.now();
+  const stopTimer=()=>{if(timer){clearInterval(timer);timer=0}};
+  function armTimer(){
+   stopTimer();
+   const limit=items[step]?.timeLimit||0;
+   left=limit;
+   if(!limit||selections[step]!==null)return;
+   timer=setInterval(()=>{
+    left-=1;
+    const clock=wrap.querySelector('.quiz-timer');
+    if(clock)clock.textContent=left+'초';
+    if(left<=0){stopTimer();if(selections[step]===null){selections[step]=items[step].type==='주관식'?'':' -1';paint()}}
+   },1000);
+  }
   function paint(){
    const sampleTag=isSample?el('p',{class:'quiz-sample-tag'},lang==='en'?'Sample quiz · Add your own questions in the editor':'예시 퀴즈 · 왼쪽 패널에서 질문을 직접 편집해 보세요'):null;
    if(finished){
@@ -461,12 +490,14 @@ export function invitation(s0,actions,publicView=false,opening=false){
      :`${res.percent}점 · ${res.total}문제 중 ${res.score}문제 정답`;
     const review=el('ol',{class:'quiz-review'},...items.map((q,i)=>{
      const d=res.details[i];
+     const answerLabel=q.type==='주관식'?(q.answerText||q.options[q.answer]||''):q.options[q.answer];
      return el('li',{class:d.correct?'ok':'no'},
       el('span',{class:'quiz-rev-mark','aria-label':d.correct?T('정답'):T('아쉬워요!')},d.correct?'✓':'✕'),
       el('div',{class:'quiz-rev-body'},
        el('b',{},`Q${i+1}. ${q.question}`),
-       el('small',{},`${T('정답')}: ${q.options[q.answer]}`)));
+       el('small',{},`${T('정답')}: ${answerLabel}`)));
     }));
+    const rankBox=el('div',{class:'quiz-rank'});
     wrap.replaceChildren(...[
      sampleTag,
      el('div',{class:'quiz-result'},
@@ -476,14 +507,16 @@ export function invitation(s0,actions,publicView=false,opening=false){
       el('div',{class:'quiz-bar'},el('span',{style:{width:res.percent+'%'}})),
       el('p',{class:'quiz-res-msg'},res.message),
       review,
+      rankBox,
       btn(T('다시 풀기'),e=>{e.stopPropagation();step=0;finished=false;selections=new Array(items.length).fill(null);paint()},{class:'chip quiz-retry'}))
     ].filter(Boolean));
+    if(publicView&&s.quizRevealRank)submitQuizRank(res,rankBox,Date.now()-started);
     return;
    }
    const q=items[step];
    const picked=selections[step];
    const answered=picked!==null;
-   const isCorrect=answered&&picked===q.answer;
+   const isCorrect=answered&&(q.type==='주관식'?gradeQuiz([q],[picked],s.quizResults,lang).details[0].correct:picked===q.answer);
    const pct=Math.round(((step+(answered?1:0))/items.length)*100);
    const head=el('div',{class:'quiz-head'},
     el('span',{class:'quiz-step'},`Q${step+1} / ${items.length}`),
@@ -492,7 +525,11 @@ export function invitation(s0,actions,publicView=false,opening=false){
      const cls=idx===step?'cur':sel===null?'':sel===items[idx].answer?'ok':'no';
      return el('i',{class:cls});
     })));
-   const opts=el('div',{class:'quiz-options',role:'group','aria-label':q.question},...q.options.map((opt,oi)=>{
+   const timerNote=q.timeLimit?el('p',{class:'quiz-timer','aria-live':'polite'},(answered?0:left||q.timeLimit)+'초'):null;
+   const short=q.type==='주관식'?el('form',{class:'quiz-short',onsubmit:e=>{e.preventDefault();e.stopPropagation();if(selections[step]!==null)return;selections[step]=e.target.querySelector('input').value;stopTimer();paint()}},
+    el('input',{type:'text',maxlength:60,placeholder:lang==='en'?'Type your answer':'답을 적어 주세요','aria-label':q.question,disabled:answered,value:typeof picked==='string'?picked:''}),
+    btn(lang==='en'?'Submit':'제출',null,{class:'chip',disabled:answered})):null;
+   const opts=q.type==='주관식'?short:el('div',{class:'quiz-options',role:'group','aria-label':q.question},...q.options.map((opt,oi)=>{
     let cls='quiz-opt';
     let mark='';
     if(answered){
@@ -508,16 +545,17 @@ export function invitation(s0,actions,publicView=false,opening=false){
      e.stopPropagation();
      if(selections[step]!==null)return;
      selections[step]=oi;
+     stopTimer();
      paint();
     },{class:cls,disabled:answered,'aria-pressed':String(picked===oi)});
    }));
    const feedback=answered?el('div',{class:'quiz-feedback '+(isCorrect?'ok':'no'),role:'status','aria-live':'polite'},
-    el('strong',{},isCorrect?T('정답이에요!'):(lang==='en'?`Not quite! The answer is "${q.options[q.answer]}".`:`아쉬워요! 정답은 '${q.options[q.answer]}'이에요.`)),
+    el('strong',{},isCorrect?T('정답이에요!'):(lang==='en'?`Not quite! The answer is "${q.type==='주관식'?(q.answerText||''):q.options[q.answer]}".`:`아쉬워요! 정답은 '${q.type==='주관식'?(q.answerText||''):q.options[q.answer]}'이에요.`)),
     q.explanation&&el('p',{},q.explanation)):null;
    const isLast=step>=items.length-1;
    const nextBtn=answered?btn(isLast?T('결과 보기'):T('다음 문제')+' ›',e=>{
     e.stopPropagation();
-    if(isLast)finished=true;
+    if(isLast){finished=true;stopTimer()}
     else step+=1;
     paint();
    },{class:'chip quiz-next'}):null;
@@ -525,14 +563,27 @@ export function invitation(s0,actions,publicView=false,opening=false){
     sampleTag,
     head,
     el('div',{class:'quiz-bar'},el('span',{style:{width:pct+'%'}})),
+    timerNote,
     el('h3',{class:'quiz-q'},q.question),
     opts,
     feedback,
     nextBtn
    ].filter(Boolean));
+   if(!answered)armTimer();
   }
   paint();
-  return block('quiz',wrap);
+ }
+ async function submitQuizRank(res,rankBox,elapsed){
+  const card=new URLSearchParams(location.search).get('card')||document.querySelector('meta[name="invito-card"]')?.getAttribute('content')||'';
+  if(!card)return;
+  const name=(lang==='en'?'Guest':'하객')+' '+Math.random().toString(36).slice(2,6);
+  try{
+   await fetch('./api/cards/'+encodeURIComponent(card)+'/quiz',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,elapsed,details:res.details})});
+   const data=await fetch('./api/cards/'+encodeURIComponent(card)+'/quiz').then(r=>r.json());
+   const rows=(data.rank||[]).slice(0,s.quizRankTop||3);
+   if(!rows.length)return;
+   rankBox.replaceChildren(el('b',{},lang==='en'?'Top guests':'최종 순위'),...rows.map((r,i)=>el('p',{},`${i+1}. ${r.name} · ${r.score}`)));
+  }catch{}
  }
  const content={
   cover:makeCover,
