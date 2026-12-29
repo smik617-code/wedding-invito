@@ -91,7 +91,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
  function block(id,...content){
   const node=bind(el('section',{class:'block '+id+(s.reveal?' rv':''),'data-sec':id}),id);
   const color=s.sectionColors?.[id];if(/^#[0-9a-f]{6}$/i.test(color||''))node.style.backgroundColor=color;
-  if(titles[id]&&!s[id+'NoTitle']&&id!=='quiz'){
+  if(titles[id]&&!s[id+'NoTitle']&&id!=='quiz'&&id!=='location'){
    const customTitle=typeof s[id+'Title']==='string'?s[id+'Title']:'';
    const customSub=typeof s[id+'Sub']==='string'?s[id+'Sub']:null;
    node.append(el('h2',{},customTitle||titles[id]));
@@ -617,7 +617,7 @@ export function invitation(s0,actions,publicView=false,opening=false){
   letter:()=>block('letter',...['g','b'].map((v,i)=>el('div',{},s[v+'LetterPhoto']?photo(s[v+'LetterPhoto'],'사진',v+'LetterPhoto'):'',s[v+'Letter']?p(s[v+'Letter']):(!publicView?p((i?'신부':'신랑')+' 측 부모님의 편지'):'')))),
   day:()=>block('day',p(dateLabel(s,true)),calendar(),s.countdown&&countdown(),s.togetherInDay&&togetherLine(false),p([s.venue,s.hall].filter(Boolean).join(' ')),extraDaysBlock()),
   gallery:()=>block('gallery',gallery()),
-  location:()=>block('location',locationCard(s,{lang,actions,svg:svgSpan}),...(Array.isArray(s.directions)?s.directions:[]).filter(x=>x&&typeof x==='object').map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
+  location:()=>block('location',locationCard(s,{lang,actions,svg:svgSpan})),
   info:()=>block('info',...(Array.isArray(s.infoItems)?s.infoItems:[]).filter(x=>x&&typeof x==='object').map(x=>el('div',{class:'note'},el('b',{},x.title),p(x.body)))),
   account:()=>block('account',...(Array.isArray(s.accounts)?s.accounts:[]).filter(x=>x&&typeof x==='object').map(x=>{
    const role=accountRole(x.title);

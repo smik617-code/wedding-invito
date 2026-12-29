@@ -7,7 +7,8 @@ export function enhance(root,publicView=false){
  const sc=root.closest('.screen');
  const own=sc&&/(auto|scroll)/.test(getComputedStyle(sc).overflowY)&&sc.scrollHeight>=sc.clientHeight;
  const scroller=own?sc:window;
- const height=()=>own?sc.clientHeight:innerHeight;
+ const viewH=()=>Math.round(window.visualViewport?.height||innerHeight);
+ const height=()=>own?sc.clientHeight:viewH();
  const top=()=>own?sc.scrollTop:scrollY;
  const setH=()=>root.style.setProperty('--scene-h',(height()||innerHeight)+'px');setH();
  if(sc){sc.style.scrollSnapType=root.classList.contains('tpl10')?'y mandatory':'';if('ResizeObserver' in window){const ro=new ResizeObserver(()=>setH());ro.observe(sc);off.push(()=>ro.disconnect())}}
@@ -46,6 +47,7 @@ export function enhance(root,publicView=false){
  const onScroll=()=>{if(!raf)raf=requestAnimationFrame(frame)};
  if(bar||hero){scroller.addEventListener('scroll',onScroll,{passive:true});off.push(()=>scroller.removeEventListener('scroll',onScroll));frame()}
  const onResize=()=>{setH();onScroll()};addEventListener('resize',onResize);off.push(()=>removeEventListener('resize',onResize));
+ if(window.visualViewport){visualViewport.addEventListener('resize',onResize);off.push(()=>visualViewport.removeEventListener('resize',onResize))}
  // 4) 카운트다운
  const cd=root.querySelector('.countdown');
  if(cd){const at=new Date(cd.dataset.at);const cells=Object.fromEntries([...cd.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n]));const left=cd.querySelector('.left');

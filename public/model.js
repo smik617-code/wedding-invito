@@ -499,11 +499,23 @@ export function cleanInfoStyle(raw){
  if(typeof raw.font==='string'&&fontCss(raw.font))out.font=raw.font;
  const size=Math.round(Number(raw.size));
  if(Number.isFinite(size)&&size!==100)out.size=Math.max(INFO_SIZE_MIN,Math.min(INFO_SIZE_MAX,size));
+ for(const key of ['labelSize','titleSize','bodySize']){
+  const n=Math.round(Number(raw[key]));
+  if(Number.isFinite(n)&&n!==100)out[key]=Math.max(INFO_SIZE_MIN,Math.min(INFO_SIZE_MAX,n));
+ }
  const tracking=Math.round(Number(raw.tracking));
  if(Number.isFinite(tracking)&&tracking!==0)out.tracking=Math.max(INFO_TRACK_MIN,Math.min(INFO_TRACK_MAX,tracking));
  const leading=Math.round(Number(raw.leading));
  if(Number.isFinite(leading)&&leading!==180)out.leading=Math.max(INFO_LEAD_MIN,Math.min(INFO_LEAD_MAX,leading));
  return out;
+}
+export function infoSizeOf(style,key){
+ const s=style&&typeof style==='object'?style:{};
+ const own=Math.round(Number(s[key]));
+ if(Number.isFinite(own))return Math.max(INFO_SIZE_MIN,Math.min(INFO_SIZE_MAX,own));
+ const base=Math.round(Number(s.size));
+ if(Number.isFinite(base))return Math.max(INFO_SIZE_MIN,Math.min(INFO_SIZE_MAX,base));
+ return 100;
 }
 export const ACCOUNT_BANKS=['카카오뱅크','토스뱅크','케이뱅크','국민은행','신한은행','우리은행','하나은행','농협은행','농협','기업은행','새마을금고','우체국','SC제일은행','씨티은행','수협','대구은행','부산은행','경남은행','광주은행','전북은행','제주은행','산업은행','KB국민','NH농협','IBK기업'];
 export function parseAccountLine(line){

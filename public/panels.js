@@ -1,4 +1,4 @@
-import {el,btn,labels,order,titles,templates,visibleTemplateIds,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,QUIZ_TYPES,QUIZ_WIN_RULES,DEFAULT_QUIZ_BODY,playableQuizItems,coverFonts,coverTypeOf,airyFadeDepthOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
+import {el,btn,labels,order,titles,templates,visibleTemplateIds,templatePresets,defaultState,bgPics,palettes,fonts,bodyFonts,tracks,TYPE_MIN,TYPE_MAX,COVER_X_MIN,COVER_X_MAX,COVER_Y_MIN,COVER_Y_MAX,COVER_SIZE_MIN,COVER_SIZE_MAX,PHOTO_ZOOM_MIN,PHOTO_ZOOM_MAX,AIRY_FADE_MIN,AIRY_FADE_MAX,AIRY_FADE_DEFAULT,INFO_SIZE_MIN,INFO_SIZE_MAX,INFO_TRACK_MIN,INFO_TRACK_MAX,INFO_LEAD_MIN,INFO_LEAD_MAX,COVER_WEIGHTS,COVER_TRACK_MIN,COVER_TRACK_MAX,COVER_LEAD_MIN,COVER_LEAD_MAX,OPENING_TEXT_MAX,OPENING_FONT_MIN,OPENING_FONT_MAX,OPENING_SPEED_MIN,OPENING_SPEED_MAX,OPENING_DUR_MIN,OPENING_DUR_MAX,MIN_PHOTO_PX,INVITATION_STYLES,INVITATION_ALIGNS,PARENTS_LAYOUTS,MAP_OFFSET_MIN,MAP_OFFSET_MAX,CALENDAR_STYLES,GALLERY_LAYOUTS,EXTRA_DAYS_MAX,GUESTBOOK_STYLES,RSVP_QUESTIONS_MAX,SHARE_RATIOS,SHARE_RATIO_META,QUIZ_MAX_ITEMS,QUIZ_MIN_OPTIONS,QUIZ_MAX_OPTIONS,QUIZ_QUESTION_MAX,QUIZ_OPTION_MAX,QUIZ_EXPLANATION_MAX,QUIZ_RESULT_MSG_MAX,DEFAULT_QUIZ_RESULTS,QUIZ_TYPES,QUIZ_WIN_RULES,DEFAULT_QUIZ_BODY,playableQuizItems,coverFonts,coverTypeOf,airyFadeDepthOf,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,infoSizeOf,cleanCoverTextStyle,coverIsBrideFirst,openingConfig,isLowResolution,parseAccountBody,formatAccountBody,cleanNameColors,isParentsBeforeInvitation,setInvitationParentsOrder,resolveCalendarLang,mapOffsetOf,galleryFitOf,defaultGalleryFit,cleanGalleryFit,moveGalleryState,removeGalleryState,cleanRsvpOrder,isSupportedAudioFile,normalizeAudioDataUrl,validateSlug,isRsvpDeadlinePassed,cleanQuizItems,cleanQuizResults,moveQuizItem} from './model.js';
 import {imageFileWithMeta,checkSlugApi} from './store.js';
 import {greetingSamples,noticeSamples,interviewSamples,wreathSamples,quizSamples} from './samples.js';
 import {encodeLetter,qrCanvas,download} from './extras.js';
@@ -786,9 +786,15 @@ export function panel(id,s,act){
   const style=()=>cleanInfoStyle(act.state().infoStyle);
   const writeStyle=(patch,refresh=false)=>change('infoStyle',cleanInfoStyle({...style(),...patch}),refresh);
   const range=(label,key,min,max,step,fmt,fallback)=>{
-   const cur=style()[key]??fallback;
+   const cur=key==='size'?(style()[key]??fallback):infoSizeOf(style(),key);
    const out=el('output',{},fmt(cur));
-   const r=el('input',{type:'range',min,max,step,value:cur,'aria-label':'안내사항 '+label,oninput:e=>{const v=Number(e.target.value);out.textContent=fmt(v);writeStyle({[key]:v})}});
+   const r=el('input',{type:'range',min,max,step,value:cur,'aria-label':'안내사항 '+label,oninput:e=>{
+    const v=Number(e.target.value);out.textContent=fmt(v);
+    if(key==='labelSize'||key==='titleSize'||key==='bodySize'){
+     const curStyle=style();
+     writeStyle({labelSize:infoSizeOf(curStyle,'labelSize'),titleSize:infoSizeOf(curStyle,'titleSize'),bodySize:infoSizeOf(curStyle,'bodySize'),[key]:v});
+    }else writeStyle({[key]:v});
+   }});
    return el('label',{class:'field ty-size'},el('span',{class:'ty-label'},label,out),r);
   };
   const font=el('select',{'aria-label':'안내사항 글꼴',onchange:e=>writeStyle({font:e.target.value},true)},el('option',{value:''},'기본값'));
@@ -807,11 +813,13 @@ export function panel(id,s,act){
    list,
    btn('+ 안내 더하기',()=>change('infoItems',[...items(),{title:'',body:''}],true)),
    h('안내사항 글씨'),
-   el('p',{class:'muted'},'이 안내사항 칸의 글자 색, 글꼴, 크기, 자간, 행간만 바뀌어요.'),
+   el('p',{class:'muted'},'이 안내사항 칸의 글자 색, 글꼴, 자간, 행간과 제목·항목 글씨 크기를 따로 바꿀 수 있어요.'),
    el('label',{class:'field'},'글자 색',colorRow),
    el('label',{class:'field'},'직접 고르기',el('input',{type:'color',value:style().color||s.accent||'#624141','aria-label':'안내사항 글자 색',oninput:e=>writeStyle({color:e.target.value})})),
    el('label',{class:'field'},'글꼴',font),
-   range('글씨 크기','size',INFO_SIZE_MIN,INFO_SIZE_MAX,5,v=>v+'%',100),
+   range('칸 제목 크기','labelSize',INFO_SIZE_MIN,INFO_SIZE_MAX,5,v=>v+'%',100),
+   range('항목 제목 크기','titleSize',INFO_SIZE_MIN,INFO_SIZE_MAX,5,v=>v+'%',100),
+   range('항목 내용 크기','bodySize',INFO_SIZE_MIN,INFO_SIZE_MAX,5,v=>v+'%',100),
    range('자간','tracking',INFO_TRACK_MIN,INFO_TRACK_MAX,1,v=>(v/100).toFixed(2)+'em',0),
    range('행간','leading',INFO_LEAD_MIN,INFO_LEAD_MAX,5,v=>(v/100).toFixed(2),180),
    btn('안내사항 글씨 기본값으로',()=>change('infoStyle',{},true),{class:'ty-reset',disabled:!dirty}));
