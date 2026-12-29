@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanCoverType,normalizeState,coverTypeOf,templates,defaultState,cleanPhotoFit,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,parseAccountBody,formatAccountBody,accountRole} from '../public/model.js';
+import {cleanCoverType,normalizeState,coverTypeOf,templates,defaultState,cleanPhotoFit,photoFitOf,defaultPhotoFit,moveGalleryItem,cleanInfoStyle,infoSizeOf,parseAccountBody,formatAccountBody,accountRole} from '../public/model.js';
 
 test('legacy cards without coverType stay compatible',()=>{
  const s=normalizeState({groom:'신랑',bride:'신부',date:'2027-04-17'});
@@ -76,6 +76,19 @@ test('infoStyle keeps only valid custom values',()=>{
  });
  assert.deepEqual(cleanInfoStyle({color:'red',font:'없는글꼴',size:100,tracking:0,leading:180}),{});
  assert.deepEqual(moveGalleryItem([{title:'식사'},{title:'주차'},{title:'버스'}],2,0).map(x=>x.title),['버스','식사','주차']);
+});
+
+test('infoStyle stores separate label, title, and body sizes',()=>{
+ assert.deepEqual(cleanInfoStyle({size:95,labelSize:120,titleSize:80,bodySize:140,extra:1}),{
+  size:95,labelSize:120,titleSize:80,bodySize:140
+ });
+ assert.deepEqual(cleanInfoStyle({labelSize:100,titleSize:40,bodySize:200}),{titleSize:70,bodySize:160});
+ assert.equal(infoSizeOf({},'labelSize'),100);
+ assert.equal(infoSizeOf({size:95},'titleSize'),95);
+ assert.equal(infoSizeOf({size:95,bodySize:130},'bodySize'),130);
+ assert.equal(infoSizeOf({size:95,bodySize:130},'labelSize'),95);
+ const s=normalizeState({groom:'신랑',bride:'신부',date:'2027-04-17',infoStyle:{size:95,labelSize:110}});
+ assert.deepEqual(s.infoStyle,{size:95,labelSize:110});
 });
 
 test('legacy multiline account text splits into copyable rows',()=>{

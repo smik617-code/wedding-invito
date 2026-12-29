@@ -366,6 +366,7 @@ test('end-to-end DOM check: Bundles 1, 2, 3, and 4 features render and interact 
   greeting:'민수와 지영의 결혼식에 초대합니다.',
   multiDay:true,extraDays:[{label:'피로연',date:'2027-04-18',time:'18:00',venue:'연회장',hall:'2층'}],
   hideTime:true,mapOffsetX:10,mapOffsetY:-8,
+  directions:[{title:'셔틀버스',body:'동탄역에서 운행합니다.'}],
   calendarStyle:'간략형',calendarLang:'en',
   gallery:['data:image/jpeg;base64,/9j/4AAQSkZJRg==','data:image/jpeg;base64,/9j/2wBDAAEBAQ=='],
   galleryLayout:'아치형',galleryLightbox:false,galleryProtect:true,
@@ -412,6 +413,9 @@ test('end-to-end DOM check: Bundles 1, 2, 3, and 4 features render and interact 
  assert.ok(locMap);
  assert.equal(locMap.style['--map-ox'],'10');
  assert.equal(locMap.style['--map-oy'],'-8');
+ assert.ok(root.querySelector('.loc-map.is-locked .loc-lock'));
+ assert.equal(root.querySelectorAll('.loc-apps .loc-app').length,3);
+ assert.ok(root.querySelector('.loc-acc'));
  const gal=root.querySelector('.gallery-grid.arch.gallery-protected');
  assert.ok(gal);
  assert.equal(gal.querySelectorAll('.gal-tile').length,2,'lightbox OFF renders non-button tiles');
@@ -561,4 +565,37 @@ test('D1 backward compatibility: pre-existing legacy card row with no card_slugs
  },{Authorization:'Bearer legacyOwnerSecret'});
  assert.equal(putRes.status,200);
  assert.equal((await putRes.json()).slug,'');
+});
+
+test('location card locks the map, and notices keep separate text sizes',async()=>{
+ const {applyInfoStyle}=await import('../public/typography.js');
+ const {locationTransportItems}=await import('../public/location.js');
+ const st=normalizeState({
+  groom:'민수',bride:'지영',date:'2027-04-17',venue:'아르떼벨라',hall:'b1 단독홀',
+  address:'경기 화성시 동탄영천로 150',locationNoTitle:false,
+  directions:[],
+  infoItems:[{title:'주차 안내',body:'3시간 무료'},{title:'식사 안내',body:'연회장'}],
+  infoStyle:{size:95,labelSize:120,titleSize:80,bodySize:140},
+  order:['cover','location','info'],hidden:[]
+ });
+ assert.deepEqual(locationTransportItems(st).map(x=>x.title),['주차 안내']);
+ const root=invitation(st,noopAct({cur:st}),true,false);
+ assert.equal(root.querySelector('.loc-title').textContent,'예식 장소 안내');
+ assert.equal(root.querySelector('.loc-venue').textContent,'아르떼벨라 b1 단독홀');
+ assert.ok(root.querySelector('.loc-copy'));
+ assert.ok(root.querySelector('.loc-map.is-locked'));
+ assert.equal(root.querySelector('.loc-lock').textContent,'지도를 눌러 움직일 수 있어요');
+ assert.deepEqual([...root.querySelectorAll('.loc-app span')].map(n=>n.textContent),['네이버지도','T MAP','카카오내비']);
+ assert.equal(root.querySelector('.loc-acc summary span').textContent,'주차 안내');
+ const info=root.querySelector('.block.info');
+ applyInfoStyle(info,st.infoStyle);
+ assert.equal(info.querySelector('h2').style.fontSize,'1.2em');
+ assert.equal(info.querySelector('.note b').style.fontSize,'0.8em');
+ assert.equal(info.querySelector('.note p').style.fontSize,'1.4em');
+ const legacy=normalizeState({groom:'민수',bride:'지영',date:'2027-04-17',infoItems:[{title:'식사',body:'안내'}],infoStyle:{size:95},order:['info'],hidden:[]});
+ const legacyRoot=invitation(legacy,noopAct({cur:legacy}),true,false);
+ const legacyInfo=legacyRoot.querySelector('.block.info');
+ applyInfoStyle(legacyInfo,legacy.infoStyle);
+ assert.equal(legacyInfo.querySelector('h2').style.fontSize,'0.95em');
+ assert.equal(legacyInfo.querySelector('.note').style.fontSize,'0.95em');
 });
