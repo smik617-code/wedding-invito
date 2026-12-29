@@ -1,5 +1,6 @@
 // All /api/* endpoints: invitations, guest replies, media upload/serving and the assistant stub.
 import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, resolveCard, validateSlug, isRsvpDeadlinePassed, InputError, StoreError, SECURITY_HEADERS } from './db.js';
+import { applyQuizWinRules, gradeQuiz } from '../public/model.js';
 
 const MAX_DOCUMENT = 1_000_000;          // card JSON must stay well under D1's row limit
 const MAX_IMAGE = 600 * 1024;            // one image per row
@@ -18,7 +19,7 @@ const GUEST_FIELDS = {
   gallery: ['gallery', 'galleryFit'], fullPhoto: ['fullPhoto', 'photoCaption'], secondPhoto: ['secondPhoto', 'secondCaption'], film: ['filmUrl'],
   ending: ['ending', 'endingPhoto'], childhood: ['gChildPhoto', 'bChildPhoto', 'gChildCaption', 'bChildCaption'],
   guestbook: ['dogPhoto'], interview: ['interview'], timeline: ['timeline'], together: ['togetherStart'], wreath: ['wreathMessage'],
-  quiz: ['quiz', 'quizResults'],
+  quiz: ['quiz', 'quizResults', 'quizBody', 'quizAlign', 'quizRevealRank', 'quizRankTop'],
   day: ['extraDays'],
 };
 
@@ -91,6 +92,8 @@ export async function handleApi(request, env) {
       if (method !== 'GET') return json(405, { error: '지원하지 않는 작업입니다.' });
       return await serveMedia(request, await database(env), media[1]);
     }
+    const quizMatch = path.match(/^\/api\/cards\/([A-Za-z0-9_-]{2,40})\/quiz$/);
+    if (quizMatch) return await quizPlays(request, method, await database(env), quizMatch[1]);
     const match = path.match(/^\/api\/cards(?:\/([A-Za-z0-9_-]{2,40})(?:\/(responses)(?:\/(\d+))?)?)?$/);
     if (!match) return json(404, { error: '주소를 확인해 주세요.' });
     return await cards(request, method, await database(env), match[1], match[2], match[3]);
@@ -291,4 +294,28 @@ async function serveMedia(request, db, id) {
     return new Response(bytes.slice(start, end + 1), { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': String(end - start + 1) } });
   }
   return new Response(bytes, { status: 200, headers: { ...headers, 'Content-Length': String(total) } });
+}
+
+async function quizPlays(request, method, db, cardRef) {
+  const row = await resolveCard(db, cardRef);
+  if (!row) return json(404, { error: '청첩장을 찾을 수 없어요.' });
+  const settings = JSON.parse(row.content);
+  if (list(settings.hidden).includes('quiz')) return json(404, { error: '퀴즈쇼가 없어요.' });
+  const load = async () => {
+    const { results } = await db.prepare('SELECT id, name, score, elapsed, detail, created FROM quiz_plays WHERE card=? ORDER BY id').bind(row.id).all();
+    return (results || []).map(r => ({ id: r.id, name: r.name, score: r.score, elapsed: r.elapsed, created: r.created, details: JSON.parse(r.detail || '[]') }));
+  };
+  if (method === 'GET' || method === 'HEAD') {
+    const rank = applyQuizWinRules(settings.quiz, await load()).map(p => ({ name: p.name, score: p.score, elapsed: p.elapsed }));
+    return json(200, { rank });
+  }
+  if (method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
+  const body = await readJson(request, 20000);
+  const name = String(body.name || '하객').trim().slice(0, 40) || '하객';
+  const elapsed = Math.max(0, Math.min(60 * 60 * 1000, Number(body.elapsed) || 0));
+  const selections = Array.isArray(body.details) ? body.details.map(d => d && typeof d === 'object' ? d.selected : d) : [];
+  const graded = gradeQuiz(settings.quiz, selections, settings.quizResults);
+  await db.prepare('INSERT INTO quiz_plays(card,name,score,elapsed,detail,created) VALUES(?,?,?,?,?,?)')
+    .bind(row.id, name, graded.score, elapsed, JSON.stringify(graded.details), Date.now()).run();
+  return json(201, { ok: true, score: graded.score });
 }

@@ -48,7 +48,7 @@ export const defaultState=()=>({
  openingType:'없음',openingTone:'#1c1a19',openingText:'',openingTextColor:'',openingFontSize:34,openingSpeed:1,openingDuration:2.9,particles:'없음',particleScope:'표지',textScale:'보통',noZoom:false,lang:'ko',
  coverCustomName:'',coverOrder:'',coverDateEn:false,coverVenueEn:false,coverVenueTwoLine:false,coverTextStyle:{},airyFadeDepth:AIRY_FADE_DEFAULT,
  groomBaptism:'',brideBaptism:'',gLateStyle0:'故',gLateStyle1:'故',bLateStyle0:'故',bLateStyle1:'故',
- interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',quiz:[],quizResults:{high:'',mid:'',low:''},
+ interview:[],timeline:[],togetherStart:'',togetherInDay:false,endingStyle:'기본',wreathMessage:'',quiz:[],quizResults:{high:'',mid:'',low:''},quizBody:'',quizAlign:'가운데',quizRevealRank:true,quizRankTop:3,
  guestbookStyle:'기본',gardenBg:'meadow',chapterTitles:{invitation:'초대합니다',day:'그날',gallery:'우리의 장면들',location:'오시는 길',guestbook:'마음을 남겨 주세요'},stickers:[],dogPhoto:'',guestbookPrivate:false,guestbookPassword:'',guestbookHasAdmin:false,
  rsvpSheet:false,rsvpMeal:true,rsvpBus:false,rsvpDeadline:'',rsvpCompanionName:false,rsvpCompanionCount:false,rsvpMealSplit:false,rsvpShuttle:false,rsvpReception:false,rsvpAfterparty:false,rsvpQuestions:[],rsvpOrder:['attend','side','guests','companion','meal','shuttle','bus','reception','afterparty'],
  musicAutoplay:false,audioName:'',
@@ -332,6 +332,10 @@ export function normalizeState(data={}){
  else s.noticeItems=typeof src.wreathMessage==='string'&&src.wreathMessage.trim()?[{tab:'화환 안내',photo:'',body:src.wreathMessage}]:[];
  s.quiz=cleanQuizItems(src.quiz);
  s.quizResults=cleanQuizResults(src.quizResults);
+ s.quizBody=typeof src.quizBody==='string'?src.quizBody.replace(/\r\n?/g,'\n').slice(0,400):'';
+ s.quizAlign=['왼쪽','가운데','오른쪽'].includes(src.quizAlign)?src.quizAlign:'가운데';
+ s.quizRevealRank=src.quizRevealRank!==false;
+ s.quizRankTop=clampInt(src.quizRankTop,1,10,3);
  return s;
 }
 export const COVER_AREAS=['name','date','venue'];
@@ -923,6 +927,11 @@ export const QUIZ_QUESTION_MAX=120;
 export const QUIZ_OPTION_MAX=60;
 export const QUIZ_EXPLANATION_MAX=160;
 export const QUIZ_RESULT_MSG_MAX=160;
+export const QUIZ_TYPES=['객관식','주관식'];
+export const QUIZ_WIN_RULES=['선착순 1명','선착순 여러 명','맞힌 사람 전원'];
+export const QUIZ_TIME_LIMITS=[0,10,20,30];
+export const QUIZ_ALIGN=['왼쪽','가운데','오른쪽'];
+export const DEFAULT_QUIZ_BODY='예식 직후 가족·친지 사진 촬영 동안\n기다리시는 시간이 지루하지 않도록\n휴대폰으로 즐기는 작은 이벤트를 준비했어요!\n소소한 선물도 준비되어 있습니다 🎁\n\n자리에서 편하게 참여해 주세요!';
 export const DEFAULT_QUIZ_RESULTS={
  ko:{
   high:'두 사람을 정말 잘 알고 계시네요! 최고의 하객으로 임명합니다 💐',
@@ -966,7 +975,11 @@ export function cleanQuizItems(raw){
   while(options.length<QUIZ_MIN_OPTIONS)options.push('');
   const answer=clampInt(item.answer,0,options.length-1,0);
   const explanation=typeof item.explanation==='string'?item.explanation.replace(/\r\n?/g,'\n').slice(0,QUIZ_EXPLANATION_MAX):'';
-  out.push({question,options,answer,explanation});
+  const type=QUIZ_TYPES.includes(item.type)?item.type:'객관식';
+  const winRule=QUIZ_WIN_RULES.includes(item.winRule)?item.winRule:'맞힌 사람 전원';
+  const timeLimit=QUIZ_TIME_LIMITS.includes(Number(item.timeLimit))?Number(item.timeLimit):0;
+  const answerText=typeof item.answerText==='string'?item.answerText.replace(/[\r\n]+/g,' ').slice(0,QUIZ_OPTION_MAX):'';
+  out.push({question,options,answer,explanation,type,winRule,timeLimit,answerText});
   if(out.length>=QUIZ_MAX_ITEMS)break;
  }
  return out;
@@ -987,13 +1000,18 @@ export function playableQuizItems(raw){
    const text=opt.trim();
    if(text)kept.push({text,origIdx});
   });
-  if(kept.length<QUIZ_MIN_OPTIONS)continue;
+  if(item.type!=='주관식'&&kept.length<QUIZ_MIN_OPTIONS)continue;
+  if(item.type==='주관식'&&!item.answerText.trim()&&!kept.length)continue;
   const mappedAnswer=kept.findIndex(k=>k.origIdx===item.answer);
   out.push({
    question,
    options:kept.map(k=>k.text),
    answer:mappedAnswer>=0?mappedAnswer:0,
-   explanation:item.explanation.trim()
+   explanation:item.explanation.trim(),
+   type:item.type||'객관식',
+   winRule:item.winRule||'맞힌 사람 전원',
+   timeLimit:item.timeLimit||0,
+   answerText:(item.answerText||'').trim()|| (kept[mappedAnswer>=0?mappedAnswer:0]?.text||'')
   });
  }
  return out;
@@ -1020,8 +1038,14 @@ export function quizResultMessage(score,total,customResults,lang='ko'){
 export function gradeQuiz(questions,selections,customResults,lang='ko'){
  const items=playableQuizItems(questions);
  const total=items.length;
+ const norm=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,'');
  const details=items.map((q,i)=>{
   const rawSel=Array.isArray(selections)?selections[i]:null;
+  if(q.type==='주관식'){
+   const text=typeof rawSel==='string'?rawSel:'';
+   const correct=Boolean(norm(text))&&norm(text)===norm(q.answerText||q.options[q.answer]||'');
+   return {index:i,selected:text,answer:q.answer,correct};
+  }
   const n=rawSel===null||rawSel===undefined||rawSel===''?NaN:Number(rawSel);
   const selected=Number.isInteger(n)&&n>=0&&n<q.options.length?n:-1;
   const correct=selected===q.answer;
@@ -1032,4 +1056,31 @@ export function gradeQuiz(questions,selections,customResults,lang='ko'){
  const tier=quizResultTier(score,total);
  const message=quizResultMessage(score,total,customResults,lang);
  return {score,total,percent,tier,message,details};
+}
+export function quizWinLimit(rule){
+ if(rule==='선착순 1명')return 1;
+ if(rule==='선착순 여러 명')return 3;
+ return Infinity;
+}
+export function applyQuizWinRules(questions,plays){
+ const items=playableQuizItems(questions);
+ const ordered=[...plays].sort((a,b)=>(a.created-b.created)||(a.id-b.id));
+ const winners=items.map(()=>[]);
+ return ordered.map(play=>{
+  const details=Array.isArray(play.details)?play.details:[];
+  let score=0;
+  items.forEach((q,i)=>{
+   const d=details[i];
+   if(!d?.correct)return;
+   const limit=quizWinLimit(q.winRule);
+   if(winners[i].length<limit){winners[i].push(play.id);score+=1}
+  });
+  return {...play,score};
+ }).sort((a,b)=>b.score-a.score||a.elapsed-b.elapsed||a.created-b.created);
+}
+export function quizDateNote(date,lang='ko'){
+ const m=String(date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ if(!m)return lang==='en'?'The quiz opens on the wedding day.':'퀴즈쇼는 예식 당일에 열려요.';
+ const month=Number(m[2]),day=Number(m[3]);
+ return lang==='en'?`The quiz opens on ${month}/${day}, the wedding day.`:`퀴즈쇼는 ${month}월 ${day}일 행사 당일에 열려요.`;
 }

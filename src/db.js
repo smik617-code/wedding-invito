@@ -6,6 +6,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS media_parts (media_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (media_id, idx))',
   'CREATE TABLE IF NOT EXISTS card_slugs (slug TEXT PRIMARY KEY, card_id TEXT NOT NULL UNIQUE)',
+  'CREATE TABLE IF NOT EXISTS quiz_plays (id INTEGER PRIMARY KEY, card TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL, elapsed INTEGER NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS card_quiz ON quiz_plays(card, id)',
 ];
 
 const readyByDb = new WeakMap();

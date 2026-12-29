@@ -39,3 +39,14 @@ CREATE TABLE IF NOT EXISTS card_slugs (
   slug TEXT PRIMARY KEY,
   card_id TEXT NOT NULL UNIQUE
 );
+
+CREATE TABLE IF NOT EXISTS quiz_plays (
+  id INTEGER PRIMARY KEY,
+  card TEXT NOT NULL,
+  name TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  elapsed INTEGER NOT NULL,
+  detail TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_quiz ON quiz_plays(card, id);
