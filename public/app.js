@@ -224,7 +224,8 @@ function sharedDialog(){
   el('div',{class:'actions'},
    btn('링크 복사',()=>copy(url),{class:'primary'}),
    btn('청첩장 열기',()=>window.open(url,'_blank','noopener')),
-   btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}})),
+   btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}}),
+   btn('다른 기기로 옮기기',()=>transferDraft(record))),
   el('div',{class:'share-qr-box'},qr,btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(url,16).toDataURL('image/png'),fname))));
 }
 async function publish(){
@@ -251,8 +252,70 @@ function save(){
 async function loadRecord(r){
  record=r;s=normalizeState(r.data);dirty=!r.published;undo=[];redo=[];localStorage.setItem('lalaland-active',r.id);stopMusic();render([]);window.scrollTo(0,0);$('screen').scrollTop=0;
 }
+function parseTransferCode(raw){
+ const text=String(raw||'').trim().replace(/\s+/g,'');
+ const dot=text.indexOf('.');
+ if(dot<2)return null;
+ const id=text.slice(0,dot),owner=text.slice(dot+1);
+ if(!/^[A-Za-z0-9_-]{2,40}$/.test(id)||!/^[A-Za-z0-9_-]{16,80}$/.test(owner)||owner.includes('.'))return null;
+ return {id,owner};
+}
+function transferCodeOf(r){return r?.share?.id&&r?.share?.owner?r.share.id+'.'+r.share.owner:''}
+function transferDraft(r){
+ const rec=r||record;
+ if(!transferCodeOf(rec)){
+  modal('다른 기기로 옮기기',
+   el('p',{},'이 기기에만 저장된 청첩장은 아직 옮길 수 없어요. 먼저 저장해서 하객용 링크를 만들어 주세요.'),
+   el('div',{class:'actions'},
+    btn('저장하고 링크 만들기',async()=>{if(rec&&record?.id!==rec.id)await loadRecord(rec);save()},{class:'primary'}),
+    btn('닫기',()=>dlg.close())));
+  return;
+ }
+ const code=transferCodeOf(rec);
+ const input=el('input',{readonly:true,value:code,class:'transfer-code','aria-label':'옮기기 코드'});
+ modal('다른 기기로 옮기기',
+  el('p',{class:'transfer-warn'},'이 코드가 있으면 누구나 청첩장을 수정할 수 있어요. 본인만 보관하세요.'),
+  rec.id===record?.id&&dirty?el('p',{class:'muted'},'아직 저장하지 않은 수정은 다른 기기에 반영되지 않아요. 먼저 저장해 주세요.'):null,
+  input,
+  el('div',{class:'actions'},btn('코드 복사',()=>copy(code),{class:'primary'}),btn('닫기',()=>dlg.close())));
+}
+async function importFromCode(raw){
+ const parsed=parseTransferCode(raw);
+ if(!parsed)throw Error('옮기기 코드를 확인해 주세요.');
+ let res;
+ try{res=await api('/'+encodeURIComponent(parsed.id),'GET',null,parsed.owner)}
+ catch{throw Error('옮기기 코드가 올바르지 않거나 청첩장을 찾을 수 없어요.')}
+ if(!res?.data||typeof res.data!=='object')throw Error('청첩장을 불러올 수 없어요.');
+ const cardId=res.id||parsed.id;
+ const all=await drafts();
+ const existing=all.find(r=>r.share&&r.share.id===cardId);
+ const next={id:existing?.id||crypto.randomUUID(),updated:Date.now(),data:normalizeState(res.data),share:{id:cardId,owner:parsed.owner,version:res.version,slug:res.slug||res.data.shareSlug||''},published:true};
+ await persist(next);
+ await loadRecord(next);
+}
+function importDialog(){
+ const input=el('textarea',{rows:3,placeholder:'다른 기기에서 복사한 코드를 붙여 넣어 주세요.','aria-label':'옮기기 코드',class:'transfer-code'});
+ const err=el('p',{class:'transfer-error',hidden:true});
+ const submit=btn('불러오기',async()=>{
+  submit.disabled=true;err.hidden=true;
+  try{await importFromCode(input.value);dlg.close();toast('청첩장을 불러왔어요.')}
+  catch(e){err.hidden=false;err.textContent=e.message}
+  finally{submit.disabled=false}
+ },{class:'primary'});
+ modal('다른 기기에서 불러오기',
+  el('p',{},'다른 기기에서 복사한 옮기기 코드를 붙여 넣으면 이 기기에서 이어서 수정할 수 있어요.'),
+  input,err,
+  el('div',{class:'actions'},submit,btn('취소',()=>dlg.close())));
+ input.focus();
+}
+function libraryItem(r){
+ return el('div',{class:'library-item'},
+  btn((r.data.groom||'신랑')+' · '+(r.data.bride||'신부')+'　'+r.data.date+'\n'+(r.share?'공유 링크 있음':'이 기기에 저장됨'),async()=>{await loadRecord(r);dlg.close()},{class:'library-card'}),
+  btn('다른 기기로 옮기기',()=>transferDraft(r),{class:'library-move'}));
+}
 async function library(){
- if(busy)return;await saveLocal();const all=await drafts();modal('내 청첩장',...all.map(r=>btn((r.data.groom||'신랑')+' · '+(r.data.bride||'신부')+'　'+r.data.date+'\n'+(r.share?'공유 링크 있음':'이 기기에 저장됨'),async()=>{await loadRecord(r);dlg.close()},{class:'library-card'})),el('div',{class:'actions'},btn('+ 새 청첩장',async()=>{await loadRecord(fresh());await saveLocal();dlg.close()},{class:'primary'})));
+ if(busy)return;await saveLocal();const all=await drafts();
+ modal('내 청첩장',...all.map(libraryItem),el('div',{class:'actions'},btn('다른 기기에서 불러오기',importDialog),btn('+ 새 청첩장',async()=>{await loadRecord(fresh());await saveLocal();dlg.close()},{class:'primary'})));
 }
 async function responses(){
  if(!record?.share)return modal('받은 응답',el('p',{},'청첩장을 저장하고 하객용 링크를 보내면 여기에 응답이 모입니다.'));
@@ -463,7 +526,7 @@ function replayOpening(){
  const scr=$('screen');if(scr)scr.scrollTop=0;
  paint(true,s.openingType!=='없음'?{opening:1}:null);
 }
-const act={state:()=>s,shareId:()=>record?.share?.id||'',shareSlug:()=>record?.share?.slug||'',readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),replayOpening,play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
+const act={state:()=>s,shareId:()=>record?.share?.id||'',shareSlug:()=>record?.share?.slug||'',readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,transfer:()=>transferDraft(record),toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),replayOpening,play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
 applyTheme();$('theme').onclick=toggleTheme;$('save').onclick=save;$('library').onclick=library;$('brand').onclick=library;$('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);$('expand').onclick=()=>expand();$('mPreview').onclick=()=>expand(true);$('assist').onclick=assist;$('mAssist').onclick=()=>{if($('assistantPanel').hidden)assist();$('assistantPanel').scrollIntoView({block:'center'});$('assistantPanel').querySelector('input')?.focus()};
 $('help').onclick=()=>modal('청첩장 사용법',el('p',{},'1. 오른쪽 꾸미기에서 템플릿, 색, 한글 글씨를 고르세요.\n2. 왼쪽 청첩장 구성에서 넣을 칸을 추가하고, 내용을 고치고, 끌어서 순서를 바꾸세요.\n3. 고정하면 그 칸은 제자리에 머뭅니다. 표지는 처음에 맨 위가 고정되어 있어요.\n4. 사용법 옆에서 화이트·다크 화면을 바꿀 수 있어요. 저장을 누르면 하객용 링크가 만들어집니다.'),el('div',{class:'actions'},btn('편집하기',()=>dlg.close(),{class:'primary'})));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.open&&document.body.classList.contains('expanded'))expand(false);if(mode!=='edit'||dlg.open||/INPUT|TEXTAREA/.test(e.target.tagName))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)travel(redo,undo);else travel(undo,redo)}});

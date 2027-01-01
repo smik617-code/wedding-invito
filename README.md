@@ -5,6 +5,7 @@
 - `/` : 청첩장 편집기 (작성 중인 초안은 이 기기 브라우저에 저장)
 - `/?card=<id>` : 하객에게 보내는 공유 청첩장 (카카오톡 등 링크 미리보기 포함)
 - 저장하면 하객용 링크가 생기고, 같은 기기에서 수정 후 다시 저장하면 **같은 링크**에 반영됩니다.
+- 저장한 청첩장은 **내 청첩장 → 다른 기기로 옮기기**에서 코드를 복사한 뒤, 다른 기기의 **다른 기기에서 불러오기**로 이어서 수정할 수 있습니다. 이 코드는 편집 권한이므로 본인만 보관하세요.
 
 ## 구조
 
@@ -34,7 +35,7 @@ npx wrangler deploy
 | 경로 | 설명 |
 | --- | --- |
 | `POST /api/cards` | 청첩장 만들기 → `{id, owner, version}` (`owner`는 수정용 키) |
-| `GET /api/cards/:id` | 하객용 청첩장 데이터 (숨긴 칸 제외) |
+| `GET /api/cards/:id` | 하객용 청첩장 데이터 (숨긴 칸 제외). `Authorization: Bearer <owner>`이면 편집용 전체 데이터 (`id`, `slug`, `version` 포함, `owner`는 넣지 않음) |
 | `PUT /api/cards/:id` | 수정 (`Authorization: Bearer <owner>`, 버전 충돌 시 409) |
 | `GET/POST /api/cards/:id/responses` | 방명록·참석 응답·사진. 강아지 카드 + 신랑·신부만 보기면 하객에게는 편지 본문 없이 `locked: true`만 전달 |
 | `POST /api/upload` | JSON `{data: "data:image/jpeg;base64,..."}` 또는 multipart `file` → `{url}` |

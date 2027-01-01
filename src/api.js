@@ -139,7 +139,15 @@ async function cards(request, method, db, card, responses, replyId) {
   if (card && !row) return json(404, { error: '청첩장을 찾을 수 없어요.' });
   const owner = Boolean(row && sameSecret(request.headers.get('Authorization') || '', 'Bearer ' + row.owner));
   if (responses) return guests(request, method, db, row, owner, replyId);
-  if (card && method === 'GET') return json(200, { data: guestView(JSON.parse(row.content)), version: row.version });
+  if (card && method === 'GET') {
+    // Owner fetch for "다른 기기로 옮기기": full editable JSON, never the owner secret.
+    if (request.headers.get('Authorization')) {
+      if (!owner) return json(403, { error: '옮기기 코드가 올바르지 않아요.' });
+      const slugRow = await db.prepare('SELECT slug FROM card_slugs WHERE card_id=?').bind(row.id).first();
+      return json(200, { data: JSON.parse(row.content), version: row.version, id: row.id, slug: slugRow ? slugRow.slug : '' });
+    }
+    return json(200, { data: guestView(JSON.parse(row.content)), version: row.version });
+  }
   if ((!card && method === 'POST') || (card && method === 'PUT')) {
     if (card && !owner) return json(403, { error: '이 기기에 편집 권한이 없어요.' });
     const payload = await readJson(request, MAX_DOCUMENT + 4096);
