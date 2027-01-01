@@ -6,7 +6,7 @@ import {dogGarden,gardenItems,stationeryRead,stationeryWrite} from './garden.js'
 import {enableStickerDrag,cleanEmoji,dogCard,newId,selectSticker} from './stickers.js';
 import {mountExtras,hasProfanity,summary,csv,download,qrCanvas} from './extras.js';
 import {langOf} from './i18n.js';
-import {persist,drafts,api,imageFile,hoistMedia,renderShareCover} from './store.js';
+import {persist,drafts,api,imageFile,hoistMedia,renderShareCover,checkLoginName,adminLogin,cardCredentials} from './store.js';
 import {interpret} from './assistant.js';
 import {playMusic,stopMusic,autoplayMusic,cancelAutoplay} from './music.js';
 const $=id=>document.getElementById(id), dlg=$('dlg'), body=$('dlgBody');
@@ -23,7 +23,7 @@ function currentCardId(){
 const fresh=()=>({id:crypto.randomUUID(),updated:Date.now(),data:defaultState(),share:null,published:false});
 function toast(message){const n=$('notice');n.textContent=message;n.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.hidden=true,3200)}
 function modal(name,...contents){
- modalSession++;dlg.querySelector('h2').textContent=name;body.replaceChildren(...contents);if(!dlg.open)dlg.showModal();return modalSession;
+ modalSession++;dlg.querySelector('h2').textContent=name;body.replaceChildren(...contents.flat().filter(c=>c!=null&&c!==false));if(!dlg.open)dlg.showModal();return modalSession;
 }
 dlg.querySelector('.dlg-head button').onclick=()=>dlg.close();
 dlg.onclick=e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}};
@@ -224,11 +224,12 @@ function sharedDialog(){
   el('div',{class:'actions'},
    btn('링크 복사',()=>copy(url),{class:'primary'}),
    btn('청첩장 열기',()=>window.open(url,'_blank','noopener')),
-   btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}})),
+   btn('보내기',async()=>{if(!navigator.share)return copy(url);try{await navigator.share({title:s.shareTitle||'결혼식에 초대합니다',text:s.shareText||'',url})}catch(e){if(e.name!=='AbortError')toast(e.message)}}),
+   btn(record?.share?.login?'비밀번호 변경':'관리자 이름·비밀번호 설정',()=>credentialDialog(record?.share?.login?'change':'set'))),
   el('div',{class:'share-qr-box'},qr,btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(url,16).toDataURL('image/png'),fname))));
 }
-async function publish(){
- if(busy)return;busy=true;$('save').disabled=true;const submit=body.querySelector('button.primary');if(submit)submit.disabled=true;
+async function publish(opts={}){
+ if(busy)return false;busy=true;$('save').disabled=true;const submit=body.querySelector('button.primary');if(submit)submit.disabled=true;
  try{
   const before=s;
   let prep=s;
@@ -241,18 +242,152 @@ async function publish(){
   const hoisted=await hoistMedia(prep);if(s===before)s=hoisted;
   const payload=hoisted;await saveLocal();const previous=record.share;
   const req=await api(previous?'/'+previous.id:'',previous?'PUT':'POST',{data:payload,version:previous?.version},previous?.owner);
-  record={...record,share:{...previous,...req}};dirty=s!==payload;await saveLocal();status();sharedDialog();
- }catch(err){modal('저장할 수 없어요',el('p',{},err.message),el('div',{class:'actions'},btn('다시 시도',publish,{class:'primary'})))}finally{busy=false;$('save').disabled=false}
+  record={...record,share:{...previous,...req}};dirty=s!==payload;await saveLocal();status();
+  if(!opts.deferDialog)sharedDialog();
+  return true;
+ }catch(err){modal('저장할 수 없어요',el('p',{},err.message),el('div',{class:'actions'},btn('다시 시도',()=>publish(opts),{class:'primary'})));return false}finally{busy=false;$('save').disabled=false}
 }
 function save(){
  if(record.share&&!dirty)return sharedDialog();
- modal(record.share?'공유본에 수정 내용 반영':'청첩장 저장',el('p',{},record.share?'기존 하객 링크에 지금 편집한 내용을 반영합니다.':'저장하면 하객용 링크가 만들어집니다. 링크를 받은 사람은 청첩장에 표시한 이름, 사진과 연락처 등을 볼 수 있어요.'),el('div',{class:'actions'},btn(record.share?'수정 내용 저장':'저장하고 링크 만들기',publish,{class:'primary'}),btn('편집 계속',()=>dlg.close())));
+ if(!record.share)return credentialDialog('publish');
+ modal('공유본에 수정 내용 반영',el('p',{},'기존 하객 링크에 지금 편집한 내용을 반영합니다.'),el('div',{class:'actions'},btn('수정 내용 저장',publish,{class:'primary'}),btn('편집 계속',()=>dlg.close())));
 }
 async function loadRecord(r){
  record=r;s=normalizeState(r.data);dirty=!r.published;undo=[];redo=[];localStorage.setItem('lalaland-active',r.id);stopMusic();render([]);window.scrollTo(0,0);$('screen').scrollTop=0;
 }
+function normalizeLoginName(raw){return String(raw||'').trim().toLowerCase()}
+function loginNameError(raw){
+ const name=normalizeLoginName(raw);
+ if(!name)return '관리자 이름을 입력해 주세요.';
+ if(name.length<2||name.length>30)return '관리자 이름은 2~30자로 입력해 주세요.';
+ if(!/^[0-9a-z가-힣]+$/.test(name))return '관리자 이름은 한글, 영문, 숫자만 사용할 수 있어요.';
+ return '';
+}
+async function rememberLogin(name){
+ if(!record?.share)return;
+ record={...record,share:{...record.share,login:name}};
+ await saveLocal();
+}
+async function saveCredentials(name,password,confirm){
+ if(!record?.share?.owner)throw Error('먼저 청첩장을 저장해 주세요.');
+ const res=await cardCredentials(record.share.id,'PUT',{name,password,confirm},record.share.owner);
+ await rememberLogin(res.name||normalizeLoginName(name));
+ return res;
+}
+function credentialDialog(mode='set'){
+ const changing=mode==='change'||Boolean(record?.share?.login);
+ const publishing=mode==='publish';
+ const name=el('input',{type:'text',maxlength:30,value:record?.share?.login||'',placeholder:'예: minsu2027','aria-label':'관리자 이름',autocomplete:'username'});
+ const pw=el('input',{type:'password',maxlength:72,placeholder:'6자 이상','aria-label':'비밀번호',autocomplete:changing?'new-password':'new-password'});
+ const confirm=el('input',{type:'password',maxlength:72,placeholder:'비밀번호를 한 번 더 입력해 주세요.','aria-label':'비밀번호 확인',autocomplete:'new-password'});
+ const statusEl=el('small',{class:'muted login-status'},'');
+ const err=el('p',{class:'transfer-error',hidden:true});
+ const checkBtn=btn('중복 확인',async()=>{
+  const problem=loginNameError(name.value);
+  if(problem){statusEl.className='login-status err';statusEl.textContent=problem;return}
+  checkBtn.disabled=true;statusEl.className='login-status muted';statusEl.textContent='확인 중…';
+  try{
+   const res=await checkLoginName(normalizeLoginName(name.value),record?.share?.id||'');
+   statusEl.className='login-status '+(res.available?'ok':'err');
+   statusEl.textContent=res.available?'사용할 수 있는 관리자 이름이에요.':(res.error||'이미 사용 중인 관리자 이름이에요.');
+  }catch(e){statusEl.className='login-status err';statusEl.textContent=e.message}
+  finally{checkBtn.disabled=false}
+ });
+ const submit=btn(publishing?'저장하고 링크 만들기':changing?'비밀번호 저장':'설정하기',async()=>{
+  err.hidden=true;
+  const problem=changing?'':loginNameError(name.value);
+  if(problem){err.hidden=false;err.textContent=problem;return}
+  if(pw.value.length<6){err.hidden=false;err.textContent='비밀번호는 6자 이상이어야 해요.';return}
+  if(pw.value!==confirm.value){err.hidden=false;err.textContent='비밀번호가 서로 달라요.';return}
+  submit.disabled=true;
+  try{
+   if(!changing){
+    const chk=await checkLoginName(normalizeLoginName(name.value),record?.share?.id||'');
+    if(!chk.available)throw Error(chk.error||'이미 사용 중인 관리자 이름이에요.');
+   }
+   if(publishing){
+    const ok=await publish({deferDialog:true});
+    if(!ok)return;
+   }
+   await saveCredentials(changing?(record.share.login||name.value):name.value,pw.value,confirm.value);
+   if(publishing)sharedDialog();
+   else{dlg.close();toast(changing?'비밀번호를 바꿨어요.':'관리자 이름과 비밀번호를 저장했어요.')}
+  }catch(e){err.hidden=false;err.textContent=e.message}
+  finally{submit.disabled=false}
+ },{class:'primary'});
+ modal(publishing?'청첩장 저장':changing?'비밀번호 변경':'관리자 이름·비밀번호 설정',
+  el('p',{},publishing?'저장하면 하객용 링크가 만들어집니다. 다른 기기에서 수정하려면 관리자 이름과 비밀번호를 정해 주세요.':changing?'새 비밀번호를 입력해 주세요. 다른 기기에서는 관리자 이름과 이 비밀번호로 로그인합니다.':'다른 기기에서도 이 청첩장을 수정하려면 관리자 이름과 비밀번호를 설정해 주세요.'),
+  !changing&&el('label',{class:'field'},'관리자 이름',el('div',{class:'slug-row'},name,checkBtn)),
+  !changing&&statusEl,
+  changing&&el('p',{class:'muted'},'관리자 이름: '+(record?.share?.login||'')),
+  el('label',{class:'field'},'비밀번호',pw),
+  el('label',{class:'field'},'비밀번호 확인',confirm),
+  err,
+  el('div',{class:'actions'},submit,btn(publishing?'편집 계속':'닫기',()=>dlg.close())));
+ name.focus();
+}
+async function openCredentialAction(r){
+ const rec=r||record;
+ if(!rec?.share?.owner){
+  modal('관리자 이름·비밀번호 설정',
+   el('p',{},'이 기기에만 저장된 청첩장은 아직 로그인 정보를 만들 수 없어요. 먼저 저장해 주세요.'),
+   el('div',{class:'actions'},btn('저장하기',async()=>{if(rec&&record?.id!==rec.id)await loadRecord(rec);save()},{class:'primary'}),btn('닫기',()=>dlg.close())));
+  return;
+ }
+ if(record?.id!==rec.id)await loadRecord(rec);
+ try{
+  const st=await cardCredentials(rec.share.id,'GET',null,rec.share.owner);
+  if(st.set)await rememberLogin(st.name);
+  credentialDialog(st.set?'change':'set');
+ }catch(e){toast(e.message)}
+}
+async function maybePromptCredentials(){
+ if(mode!=='edit'||!record?.share?.owner)return;
+ try{
+  const st=await cardCredentials(record.share.id,'GET',null,record.share.owner);
+  if(st.set){await rememberLogin(st.name);return}
+  modal('관리자 이름·비밀번호 설정',
+   el('p',{},'다른 기기에서도 이 청첩장을 수정하려면 관리자 이름과 비밀번호를 설정해 주세요.'),
+   el('div',{class:'actions'},btn('설정하기',()=>credentialDialog('set'),{class:'primary'}),btn('나중에',()=>dlg.close())));
+ }catch{}
+}
+async function importFromLogin(name,password){
+ let res;
+ try{res=await adminLogin(name,password)}
+ catch(e){throw Error(e.message||'이름 또는 비밀번호가 올바르지 않아요.')}
+ if(!res?.data||typeof res.data!=='object'||!res.id||!res.owner)throw Error('청첩장을 불러올 수 없어요.');
+ const all=await drafts();
+ const existing=all.find(r=>r.share&&r.share.id===res.id);
+ const next={id:existing?.id||crypto.randomUUID(),updated:Date.now(),data:normalizeState(res.data),share:{id:res.id,owner:res.owner,version:res.version,slug:res.slug||res.data.shareSlug||'',login:res.name||normalizeLoginName(name)},published:true};
+ await persist(next);
+ await loadRecord(next);
+}
+function importDialog(){
+ const name=el('input',{type:'text',maxlength:30,placeholder:'관리자 이름','aria-label':'관리자 이름',autocomplete:'username'});
+ const pw=el('input',{type:'password',maxlength:72,placeholder:'비밀번호','aria-label':'비밀번호',autocomplete:'current-password'});
+ const err=el('p',{class:'transfer-error',hidden:true});
+ const submit=btn('로그인',async()=>{
+  submit.disabled=true;err.hidden=true;
+  try{await importFromLogin(name.value,pw.value);dlg.close();toast('청첩장을 불러왔어요.')}
+  catch(e){err.hidden=false;err.textContent=e.message}
+  finally{submit.disabled=false}
+ },{class:'primary'});
+ modal('다른 기기에서 불러오기 (로그인)',
+  el('p',{},'저장할 때 정한 관리자 이름과 비밀번호를 입력하면 이 기기에서 이어서 수정할 수 있어요.'),
+  el('label',{class:'field'},'관리자 이름',name),
+  el('label',{class:'field'},'비밀번호',pw),
+  err,
+  el('div',{class:'actions'},submit,btn('취소',()=>dlg.close())));
+ name.focus();
+}
+function libraryItem(r){
+ return el('div',{class:'library-item'},
+  btn((r.data.groom||'신랑')+' · '+(r.data.bride||'신부')+'　'+r.data.date+'\n'+(r.share?'공유 링크 있음':'이 기기에 저장됨'),async()=>{await loadRecord(r);dlg.close()},{class:'library-card'}),
+  r.share&&btn(r.share.login?'비밀번호 변경':'관리자 이름·비밀번호 설정',()=>openCredentialAction(r),{class:'library-move'}));
+}
 async function library(){
- if(busy)return;await saveLocal();const all=await drafts();modal('내 청첩장',...all.map(r=>btn((r.data.groom||'신랑')+' · '+(r.data.bride||'신부')+'　'+r.data.date+'\n'+(r.share?'공유 링크 있음':'이 기기에 저장됨'),async()=>{await loadRecord(r);dlg.close()},{class:'library-card'})),el('div',{class:'actions'},btn('+ 새 청첩장',async()=>{await loadRecord(fresh());await saveLocal();dlg.close()},{class:'primary'})));
+ if(busy)return;await saveLocal();const all=await drafts();
+ modal('내 청첩장',...all.map(libraryItem),el('div',{class:'actions'},btn('다른 기기에서 불러오기 (로그인)',importDialog),btn('+ 새 청첩장',async()=>{await loadRecord(fresh());await saveLocal();dlg.close()},{class:'primary'})));
 }
 async function responses(){
  if(!record?.share)return modal('받은 응답',el('p',{},'청첩장을 저장하고 하객용 링크를 보내면 여기에 응답이 모입니다.'));
@@ -463,7 +598,7 @@ function replayOpening(){
  const scr=$('screen');if(scr)scr.scrollTop=0;
  paint(true,s.openingType!=='없음'?{opening:1}:null);
 }
-const act={state:()=>s,shareId:()=>record?.share?.id||'',shareSlug:()=>record?.share?.slug||'',readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),replayOpening,play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
+const act={state:()=>s,shareId:()=>record?.share?.id||'',shareSlug:()=>record?.share?.slug||'',readDog,addSticker,shareUrl:()=>record?.share?link():'',preview:previewExtra,patch,edit,copy,lightbox,save,guest,snap,responses,toast,credentials:()=>openCredentialAction(record),toggle:k=>{const hidden=s.hidden.includes(k)?s.hidden.filter(v=>v!==k):[...s.hidden,k];patch({hidden,...(k==='guestbook'?{guestbook:!hidden.includes('guestbook')}:{})},true)},pin:k=>patch({pinned:s.pinned.includes(k)?s.pinned.filter(v=>v!==k):[...s.pinned,k]},true),reorder:list=>patch({order:list},true),previewOpening:()=>expand(true),replayOpening,play:()=>playMusic(s).catch(()=>toast('음악을 재생할 수 없어요.')),stop:stopMusic};
 applyTheme();$('theme').onclick=toggleTheme;$('save').onclick=save;$('library').onclick=library;$('brand').onclick=library;$('undo').onclick=()=>travel(undo,redo);$('redo').onclick=()=>travel(redo,undo);$('expand').onclick=()=>expand();$('mPreview').onclick=()=>expand(true);$('assist').onclick=assist;$('mAssist').onclick=()=>{if($('assistantPanel').hidden)assist();$('assistantPanel').scrollIntoView({block:'center'});$('assistantPanel').querySelector('input')?.focus()};
 $('help').onclick=()=>modal('청첩장 사용법',el('p',{},'1. 오른쪽 꾸미기에서 템플릿, 색, 한글 글씨를 고르세요.\n2. 왼쪽 청첩장 구성에서 넣을 칸을 추가하고, 내용을 고치고, 끌어서 순서를 바꾸세요.\n3. 고정하면 그 칸은 제자리에 머뭅니다. 표지는 처음에 맨 위가 고정되어 있어요.\n4. 사용법 옆에서 화이트·다크 화면을 바꿀 수 있어요. 저장을 누르면 하객용 링크가 만들어집니다.'),el('div',{class:'actions'},btn('편집하기',()=>dlg.close(),{class:'primary'})));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.open&&document.body.classList.contains('expanded'))expand(false);if(mode!=='edit'||dlg.open||/INPUT|TEXTAREA/.test(e.target.tagName))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)travel(redo,undo);else travel(undo,redo)}});
@@ -492,5 +627,6 @@ async function boot(){
   return;
  }
  const all=await drafts();await loadRecord(all.find(r=>r.id===localStorage.getItem('lalaland-active'))||all[0]||fresh());
+ await maybePromptCredentials();
 }
 boot().catch(err=>{toast('편집기를 열 수 없어요. '+err.message)});

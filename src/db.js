@@ -8,6 +8,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS card_slugs (slug TEXT PRIMARY KEY, card_id TEXT NOT NULL UNIQUE)',
   'CREATE TABLE IF NOT EXISTS quiz_plays (id INTEGER PRIMARY KEY, card TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL, elapsed INTEGER NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS card_quiz ON quiz_plays(card, id)',
+  'CREATE TABLE IF NOT EXISTS card_credentials (login TEXT PRIMARY KEY, card_id TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, iterations INTEGER NOT NULL, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)',
 ];
 
 const readyByDb = new WeakMap();
@@ -104,6 +105,40 @@ export function sameSecret(a, b) {
   let diff = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return diff === 0;
+}
+
+// Workers WebCrypto PBKDF2 is capped at 100,000 iterations in production.
+export const PBKDF2_ITERATIONS = 100_000;
+export const LOGIN_LOCK_MS = 5 * 60 * 1000;
+export const LOGIN_MAX_FAILS = 5;
+
+export function normalizeLogin(raw) {
+  return String(raw ?? '').trim().toLowerCase();
+}
+
+export function validateLogin(raw) {
+  const login = normalizeLogin(raw);
+  if (!login) return { valid: false, login, error: '관리자 이름을 입력해 주세요.' };
+  if (login.length < 2 || login.length > 30) return { valid: false, login, error: '관리자 이름은 2~30자로 입력해 주세요.' };
+  if (!/^[0-9a-z가-힣]+$/.test(login)) return { valid: false, login, error: '관리자 이름은 한글, 영문, 숫자만 사용할 수 있어요.' };
+  return { valid: true, login, error: '' };
+}
+
+export function validatePassword(raw) {
+  const password = String(raw ?? '');
+  if (password.length < 6) return { valid: false, error: '비밀번호는 6자 이상이어야 해요.' };
+  if (password.length > 72) return { valid: false, error: '비밀번호가 너무 길어요.' };
+  return { valid: true, error: '' };
+}
+
+export function randomSalt() {
+  return crypto.getRandomValues(new Uint8Array(16));
+}
+
+export async function hashPassword(password, saltBytes, iterations = PBKDF2_ITERATIONS) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(password ?? '')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations }, key, 256);
+  return toBase64(new Uint8Array(bits));
 }
 
 export function toBase64(bytes) {

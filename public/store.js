@@ -26,6 +26,22 @@ export async function checkSlugApi(slug,cardId=''){
  if(!res.headers.get('content-type')?.includes('json'))throw Error('공유 서버에 연결할 수 없어요.');
  const data=await res.json();if(!res.ok)throw Error(data.error||'확인할 수 없어요.');return data;
 }
+async function readApi(res){
+ if(!res.headers.get('content-type')?.includes('json'))throw Error('공유 서버에 연결할 수 없어요.');
+ const data=await res.json();if(!res.ok)throw Error(data.error||'요청을 완료할 수 없어요.');return data;
+}
+export async function checkLoginName(name,cardId=''){
+ const u=new URL('./api/admin/check',location.href);
+ u.searchParams.set('name',name);
+ if(cardId)u.searchParams.set('card',cardId);
+ return readApi(await fetch(u,{cache:'no-store'}));
+}
+export async function adminLogin(name,password){
+ return readApi(await fetch('./api/admin/login',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,password})}));
+}
+export async function cardCredentials(cardId,method='GET',body,owner){
+ return readApi(await fetch('./api/cards/'+encodeURIComponent(cardId)+'/credentials',{method,cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(owner?{Authorization:'Bearer '+owner}:{})},body:body?JSON.stringify(body):undefined}));
+}
 // 사진 한 장이 D1 한 행(1MB)에 여유 있게 들어가도록: 긴 변 1400px, 목표 250KB, 최대 600KB 미만 JPEG
 const MAX_SIDE=1400,TARGET=250*1024,HARD_LIMIT=600*1024;
 export const mediaSrc=/^(data:image\/(jpeg|png|webp);base64,|\/api\/media\/[A-Za-z0-9_-]{16,64}$)/;

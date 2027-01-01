@@ -50,3 +50,14 @@ CREATE TABLE IF NOT EXISTS quiz_plays (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS card_quiz ON quiz_plays(card, id);
+
+-- 관리자 로그인. login은 소문자·앞뒤 공백 제거 후 저장하고, 비밀번호는 PBKDF2 해시만 보관합니다.
+CREATE TABLE IF NOT EXISTS card_credentials (
+  login TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  iterations INTEGER NOT NULL,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0
+);
