@@ -23,7 +23,7 @@ function currentCardId(){
 const fresh=()=>({id:crypto.randomUUID(),updated:Date.now(),data:defaultState(),share:null,published:false});
 function toast(message){const n=$('notice');n.textContent=message;n.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.hidden=true,3200)}
 function modal(name,...contents){
- modalSession++;dlg.querySelector('h2').textContent=name;body.replaceChildren(...contents);if(!dlg.open)dlg.showModal();return modalSession;
+ modalSession++;dlg.querySelector('h2').textContent=name;body.replaceChildren(...contents.flat().filter(c=>c!=null&&c!==false));if(!dlg.open)dlg.showModal();return modalSession;
 }
 dlg.querySelector('.dlg-head button').onclick=()=>dlg.close();
 dlg.onclick=e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}};
