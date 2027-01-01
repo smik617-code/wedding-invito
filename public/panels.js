@@ -1195,8 +1195,8 @@ case 'wreath':{
    el('div',{class:'actions'},
     btn('공유 링크 만들기',act.save,{class:'solid-btn'}),
     btn('QR 이미지 저장 (PNG)',()=>download(qrCanvas(qrUrl,16).toDataURL('image/png'),qrFname)),
-    btn('다른 기기로 옮기기',()=>act.transfer?.())),
-   el('p',{class:'muted'},act.shareUrl()?'다른 기기에서 이어서 수정하려면 옮기기 코드를 복사해 보관하세요. 코드가 있으면 누구나 청첩장을 수정할 수 있어요.':'저장한 뒤에 다른 기기로 옮길 수 있어요.'));
+    btn('관리자 이름·비밀번호',()=>act.credentials?.())),
+   el('p',{class:'muted'},act.shareUrl()?'다른 기기에서 수정하려면 관리자 이름과 비밀번호로 로그인하세요. 비밀번호는 본인만 알고 있어야 해요.':'저장할 때 관리자 이름과 비밀번호를 정하면 다른 기기에서도 이어서 수정할 수 있어요.'));
   box.addEventListener('input',e=>{if(e.target.closest('.field'))setTimeout(()=>{const st=act.state();card.querySelector('.og-meta b').textContent=st.shareTitle||st.groom+' ♥ '+st.bride+' 결혼합니다';card.querySelector('.og-meta p').textContent=st.shareText||[st.date,st.venue].filter(Boolean).join(' · ')})});
   break;}
  }

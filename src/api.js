@@ -1,5 +1,5 @@
 // All /api/* endpoints: invitations, guest replies, media upload/serving and the assistant stub.
-import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, resolveCard, validateSlug, isRsvpDeadlinePassed, InputError, StoreError, SECURITY_HEADERS } from './db.js';
+import { database, json, token, sameSecret, toBase64, fromBase64, truthy, readMedia, resolveCard, validateSlug, isRsvpDeadlinePassed, InputError, StoreError, SECURITY_HEADERS, PBKDF2_ITERATIONS, LOGIN_LOCK_MS, LOGIN_MAX_FAILS, validateLogin, validatePassword, randomSalt, hashPassword } from './db.js';
 import { applyQuizWinRules, gradeQuiz } from '../public/model.js';
 
 const MAX_DOCUMENT = 1_000_000;          // card JSON must stay well under D1's row limit
@@ -83,6 +83,19 @@ export async function handleApi(request, env) {
       if (method !== 'GET') return json(405, { error: '지원하지 않는 작업입니다.' });
       return await checkSlug(url, await database(env));
     }
+    if (path === '/api/admin/check') {
+      if (method !== 'GET') return json(405, { error: '지원하지 않는 작업입니다.' });
+      return await checkAdminName(url, await database(env));
+    }
+    if (path === '/api/admin/login') return await adminLogin(request, await database(env));
+    const credMatch = path.match(/^\/api\/cards\/([A-Za-z0-9_-]{2,40})\/credentials$/);
+    if (credMatch) {
+      const db = await database(env);
+      const row = await resolveCard(db, credMatch[1]);
+      if (!row) return json(404, { error: '청첩장을 찾을 수 없어요.' });
+      const owner = sameSecret(request.headers.get('Authorization') || '', 'Bearer ' + row.owner);
+      return await cardCredentials(request, method, db, row, owner);
+    }
     if (path === '/api/upload') {
       if (method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
       return await upload(request, await database(env));
@@ -102,6 +115,106 @@ export async function handleApi(request, env) {
     console.error(err);
     return json(503, { error: '저장소를 사용할 수 없어요. 잠시 뒤 다시 시도해 주세요.' });
   }
+}
+
+const LOGIN_FAIL = '이름 또는 비밀번호가 올바르지 않아요.';
+const LOGIN_LOCK = '로그인 시도가 너무 많아요. 잠시 뒤 다시 시도해 주세요.';
+const DUMMY_SALT = new Uint8Array(16);
+
+async function checkAdminName(url, db) {
+  const check = validateLogin(url.searchParams.get('name') || '');
+  if (!check.valid) return json(200, { available: false, valid: false, name: check.login, error: check.error });
+  const existing = await db.prepare('SELECT card_id FROM card_credentials WHERE login=?').bind(check.login).first();
+  let currentId = '';
+  const cardRef = url.searchParams.get('card') || '';
+  if (cardRef) {
+    const found = await resolveCard(db, cardRef);
+    currentId = found ? found.id : '';
+  }
+  const available = !existing || (Boolean(currentId) && existing.card_id === currentId);
+  return json(200, {
+    available,
+    valid: true,
+    name: check.login,
+    error: available ? '' : '이미 사용 중인 관리자 이름이에요.',
+  });
+}
+
+async function cardCredentials(request, method, db, row, owner) {
+  if (!owner) return json(403, { error: '이 기기에 편집 권한이 없어요.' });
+  const existing = await db.prepare('SELECT login FROM card_credentials WHERE card_id=?').bind(row.id).first();
+  if (method === 'GET') return json(200, { set: Boolean(existing), name: existing ? existing.login : '' });
+  if (method !== 'PUT' && method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
+  const body = await readJson(request, 4096);
+  const pw = validatePassword(body.password);
+  if (!pw.valid) return json(400, { error: pw.error });
+  if (body.confirm !== undefined && body.confirm !== body.password) return json(400, { error: '비밀번호가 서로 달라요.' });
+  const salt = randomSalt();
+  const hash = await hashPassword(body.password, salt);
+  const saltB64 = toBase64(salt);
+  if (!existing) {
+    const name = validateLogin(body.name);
+    if (!name.valid) return json(400, { error: name.error });
+    const taken = await db.prepare('SELECT card_id FROM card_credentials WHERE login=?').bind(name.login).first();
+    if (taken) return json(409, { error: '이미 사용 중인 관리자 이름이에요.' });
+    await db.prepare('INSERT INTO card_credentials(login,card_id,password_hash,salt,iterations,failed_attempts,locked_until) VALUES(?,?,?,?,?,0,0)')
+      .bind(name.login, row.id, hash, saltB64, PBKDF2_ITERATIONS).run();
+    return json(200, { ok: true, name: name.login });
+  }
+  let login = existing.login;
+  if (body.name !== undefined && String(body.name).trim()) {
+    const name = validateLogin(body.name);
+    if (!name.valid) return json(400, { error: name.error });
+    if (name.login !== existing.login) {
+      const taken = await db.prepare('SELECT card_id FROM card_credentials WHERE login=?').bind(name.login).first();
+      if (taken && taken.card_id !== row.id) return json(409, { error: '이미 사용 중인 관리자 이름이에요.' });
+      login = name.login;
+    }
+  }
+  await db.prepare('UPDATE card_credentials SET login=?, password_hash=?, salt=?, iterations=?, failed_attempts=0, locked_until=0 WHERE card_id=?')
+    .bind(login, hash, saltB64, PBKDF2_ITERATIONS, row.id).run();
+  return json(200, { ok: true, name: login });
+}
+
+async function adminLogin(request, db) {
+  if (request.method !== 'POST') return json(405, { error: '지원하지 않는 작업입니다.' });
+  const body = await readJson(request, 4096);
+  const name = validateLogin(body.name);
+  const password = String(body.password ?? '');
+  const now = Date.now();
+  const row = name.valid ? await db.prepare('SELECT * FROM card_credentials WHERE login=?').bind(name.login).first() : null;
+  if (row && Number(row.locked_until) > now) {
+    await hashPassword(password || 'x', DUMMY_SALT);
+    return json(429, { error: LOGIN_LOCK });
+  }
+  let salt = DUMMY_SALT, iterations = PBKDF2_ITERATIONS, expected = '';
+  if (row) {
+    try { salt = fromBase64(row.salt); iterations = Number(row.iterations) || PBKDF2_ITERATIONS; expected = row.password_hash; }
+    catch { salt = DUMMY_SALT; expected = ''; }
+  }
+  const hash = await hashPassword(password || 'x', salt, iterations);
+  const ok = Boolean(row && expected && sameSecret(hash, expected) && password.length >= 6);
+  if (!ok) {
+    if (row) {
+      const fails = (Number(row.failed_attempts) || 0) + 1;
+      const locked = fails >= LOGIN_MAX_FAILS ? now + LOGIN_LOCK_MS : 0;
+      await db.prepare('UPDATE card_credentials SET failed_attempts=?, locked_until=? WHERE login=?').bind(locked ? LOGIN_MAX_FAILS : fails, locked, row.login).run();
+      if (locked) return json(429, { error: LOGIN_LOCK });
+    }
+    return json(401, { error: LOGIN_FAIL });
+  }
+  await db.prepare('UPDATE card_credentials SET failed_attempts=0, locked_until=0 WHERE login=?').bind(row.login).run();
+  const card = await db.prepare('SELECT * FROM cards WHERE id=?').bind(row.card_id).first();
+  if (!card) return json(401, { error: LOGIN_FAIL });
+  const slugRow = await db.prepare('SELECT slug FROM card_slugs WHERE card_id=?').bind(card.id).first();
+  return json(200, {
+    id: card.id,
+    owner: card.owner,
+    version: card.version,
+    slug: slugRow ? slugRow.slug : '',
+    name: row.login,
+    data: JSON.parse(card.content),
+  });
 }
 
 async function checkSlug(url, db) {
@@ -140,9 +253,9 @@ async function cards(request, method, db, card, responses, replyId) {
   const owner = Boolean(row && sameSecret(request.headers.get('Authorization') || '', 'Bearer ' + row.owner));
   if (responses) return guests(request, method, db, row, owner, replyId);
   if (card && method === 'GET') {
-    // Owner fetch for "다른 기기로 옮기기": full editable JSON, never the owner secret.
+    // Owner fetch: full editable JSON, never the owner secret.
     if (request.headers.get('Authorization')) {
-      if (!owner) return json(403, { error: '옮기기 코드가 올바르지 않아요.' });
+      if (!owner) return json(403, { error: '이 기기에 편집 권한이 없어요.' });
       const slugRow = await db.prepare('SELECT slug FROM card_slugs WHERE card_id=?').bind(row.id).first();
       return json(200, { data: JSON.parse(row.content), version: row.version, id: row.id, slug: slugRow ? slugRow.slug : '' });
     }
